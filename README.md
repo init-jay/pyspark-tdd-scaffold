@@ -54,6 +54,7 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 │   ├── medallion.pipeline.yml
 │   └── landing.volume.yml
 ├── seed
+│   ├── seed_landing.sh
 │   ├── landing_batch_1.json
 │   └── landing_batch_2.json
 ├── tests
@@ -247,20 +248,22 @@ This is a manual step, not part of `bundle deploy`/`run` — same reasoning as
 there's no seed data that's meaningful to commit as anything other than
 throwaway fixtures.
 
+`seed/seed_landing.sh <file> [-t target]` lands one file at a time and is
+idempotent — it resolves `landing_path`/the workspace profile straight from
+`databricks bundle validate`'s output rather than hardcoding them, so it
+stays correct if `databricks.yml`'s variables or target overrides change, and
+reruns with the same file overwrite the same destination path instead of
+piling up duplicate copies.
+
 ```
-# dbfs: prefix is required even for UC Volume paths.
-databricks fs cp seed/landing_batch_1.json dbfs:/Volumes/iflix_dev/landing/raw_events/landing_batch_1.json --profile dev
+seed/seed_landing.sh seed/landing_batch_1.json
 databricks bundle run -t dev medallion
 
 # land the second batch, then rerun — only the new event should show up in
 # silver/gold, proving the checkpoint is actually incremental.
-databricks fs cp seed/landing_batch_2.json dbfs:/Volumes/iflix_dev/landing/raw_events/landing_batch_2.json --profile dev
+seed/seed_landing.sh seed/landing_batch_2.json
 databricks bundle run -t dev medallion
 ```
-
-Swap `iflix_dev`/`--profile dev` for `iflix`/`--profile prod` to seed the
-`prod` target instead — the Volume path must match whatever `landing_path`
-resolves to for that target in `databricks.yml`.
 
 ## Two ways to implement gold: batch vs. streaming
 

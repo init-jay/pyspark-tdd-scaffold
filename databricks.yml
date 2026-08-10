@@ -21,7 +21,7 @@ variables:
       reads from (mirrors BronzeContext.source_s3_bucket,
       deltalake/bronze/play.py, which uses a plain s3:// URI locally — this
       bundle instead lands data in the UC Volume declared in
-      resources/landing_volume.volume.yml, see README "Seeding the landing
+      resources/landing.volume.yml, see README "Seeding the landing
       volume with sample data"). Named for the landing layer itself, not
       "bronze_*" — bronze is just its first consumer. The default below only
       resolves for the placeholder "spark_catalog" catalog; every real target
@@ -56,8 +56,8 @@ targets:
       #     stored profile.
       profile: dev
     variables:
-      catalog: iflix_dev
-      landing_path: /Volumes/iflix_dev/landing/raw_events
+      catalog: workspace #default in databricks free edition
+      landing_path: /Volumes/workspace/landing/raw_events
     resources:
       pipelines:
         medallion:

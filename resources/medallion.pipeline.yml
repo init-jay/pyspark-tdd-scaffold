@@ -6,9 +6,17 @@ resources:
       # Every dataset in lakeflow/*.py already fully-qualifies its own
       # catalog.schema.table (bronze/silver/gold are three different schemas
       # under one catalog), so there's no single default `schema`/`target` to
-      # set here — the catalog itself is threaded through as a pipeline
-      # parameter below instead (`pipeline.catalog`), read via
+      # set here — the catalog itself is also threaded through as a pipeline
+      # `configuration` parameter below (`pipeline.catalog`), read via
       # `spark.conf.get(...)` in lakeflow/bronze.py, silver.py, gold.py.
+      # `catalog:`/`schema:` here are required anyway — UC pipelines reject
+      # deployment without both set (confirmed against a real workspace),
+      # even though every dataset name already qualifies its own schema and
+      # neither field ends up used for actual publishing. `schema:` is
+      # arbitrary; "bronze" was picked only because it already exists.
+      catalog: ${var.catalog}
+      schema: bronze
+
       libraries:
         - glob:
             include: ../lakeflow/**
