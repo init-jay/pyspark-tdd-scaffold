@@ -12,6 +12,10 @@ from deltalake.silver.play import Transformations
 # merge vs. the managed CDC flow".
 UPSERT_STRATEGY = spark.conf.get("silver.upsert_strategy", "merge")
 
+# Same per-environment catalog override as lakeflow/bronze.py — see its
+# comment and resources/medallion_pipeline.pipeline.yml.
+CATALOG = spark.conf.get("pipeline.catalog", "spark_catalog")
+
 
 @dp.temporary_view(name="prefixed_player_events")
 def prefixed_player_events():
@@ -20,17 +24,17 @@ def prefixed_player_events():
     tests/silver/play_test.py::test_user_prefix and ::test_seconds_conversion
     — reused unmodified by both upsert strategies below.
     """
-    return spark.readStream.table("spark_catalog.bronze.player").transform(Transformations.prefix_user_id)
+    return spark.readStream.table(f"{CATALOG}.bronze.player").transform(Transformations.prefix_user_id)
 
 
 if UPSERT_STRATEGY == "auto_cdc":
     # Lakeflow-managed CDC flow — SCD Type 1/2, delete/truncate, and
     # out-of-order sequencing all built in. The pipeline owns and creates
     # this streaming table.
-    dp.create_streaming_table(name="spark_catalog.silver.player")
+    dp.create_streaming_table(name=f"{CATALOG}.silver.player")
 
     dp.create_auto_cdc_flow(
-        target="spark_catalog.silver.player",
+        target=f"{CATALOG}.silver.player",
         source="prefixed_player_events",
         keys=["event_id"],
         sequence_by="event_time",
@@ -46,7 +50,7 @@ else:
     # from deltalake/silver/play.py, or created on batch_id == 0 below).
     @dp.foreach_batch_sink(name="silver_merge_sink")
     def silver_merge_sink(batch_df, batch_id):
-        targetTable = DeltaTable.forName(batch_df.sparkSession, "spark_catalog.silver.player")
+        targetTable = DeltaTable.forName(batch_df.sparkSession, f"{CATALOG}.silver.player")
         Transformations.merge_into_target(targetTable, batch_df)
 
     @dp.append_flow(target="silver_merge_sink")

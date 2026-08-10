@@ -125,12 +125,21 @@ The scaffold currently stops at "tests pass locally" — it never shows how the
 pipeline actually ships to a workspace, which is the other half of TDD in
 practice.
 
-- [ ] Add `databricks.yml` + `resources/*.yml` defining the bronze/silver/gold
+- [x] Add `databricks.yml` + `resources/*.yml` defining the bronze/silver/gold
       flow as a Lakeflow Job (or Pipeline resource) with `dev`/`prod` targets,
       parameterizing catalog/schema/warehouse per target.
-- [ ] Add a CI step (or documented manual command) for
+      Added `resources/medallion_pipeline.pipeline.yml`: one pipeline resource
+      covering `lakeflow/` (bronze/silver/gold are three schemas under one
+      catalog, so no single default schema fits); catalog, landing bucket,
+      and `silver.upsert_strategy` are all pipeline `configuration` params,
+      overridden per `dev`/`prod` target in `databricks.yml`.
+- [x] Add a CI step (or documented manual command) for
       `databricks bundle validate --strict -t dev`.
-- [ ] README section: local test → bundle validate → bundle deploy →
+      Documented as a manual command (README "Deploying via Databricks Asset
+      Bundle") rather than wired into CI — this repo's CI has no workspace
+      credentials configured, same reasoning as gating Phase 5 behind a
+      manual/credentialed trigger instead of every PR.
+- [x] README section: local test → bundle validate → bundle deploy →
       bundle run, as the full contributor loop.
 
 ## Phase 5 — Real-compute integration tests (optional, higher cost)

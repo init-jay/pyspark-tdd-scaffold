@@ -1,0 +1,65 @@
+bundle:
+  name: pyspark-tdd-scaffold
+
+include:
+  - resources/*.yml
+
+# These parameterize the Lakeflow pipeline in resources/medallion_pipeline.pipeline.yml
+# — see its `configuration:` block for how each one reaches lakeflow/*.py via
+# spark.conf.get(...), and README "Deploying via Databricks Asset Bundle".
+variables:
+  catalog:
+    description: >-
+      Unity Catalog catalog the medallion pipeline reads/writes
+      (bronze/silver/gold schemas live under it). "spark_catalog" — the
+      default here — only resolves locally without a real UC metastore; every
+      real target below overrides it with an actual UC catalog name.
+    default: spark_catalog
+  source_s3_bucket:
+    description: Landing bucket the bronze Auto Loader reads from (mirrors BronzeContext.source_s3_bucket, deltalake/bronze/play.py).
+    default: s3://somelanding-bucket
+  silver_upsert_strategy:
+    description: >-
+      "merge" (default, the hand-rolled DeltaTable.merge also used by the
+      classic deltalake/ track) or "auto_cdc" (dp.create_auto_cdc_flow). See
+      README "When to still reach for a hand-rolled merge vs. the managed CDC
+      flow".
+    default: merge
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      # Point this at a real workspace before deploying — this repo doesn't
+      # ship a workspace of its own. See README. Resolves via
+      # ~/.databrickscfg, so any of the following work as long as a "dev"
+      # profile ends up there:
+      #   - `databricks configure --profile dev` / `databricks auth login
+      #     --profile dev`, run manually.
+      #   - the Databricks VS Code extension: if you've already signed in
+      #     through its UI (status bar workspace picker, or Command Palette →
+      #     "Databricks: Configure workspace"), it auto-manages its own
+      #     profile in the same file — often named after your OS user, not
+      #     "dev". Check `~/.databrickscfg` for the profile it created and
+      #     either rename it to "dev" or change `profile:` below to match.
+      #   - DATABRICKS_CONFIG_PROFILE/DATABRICKS_HOST env vars instead of a
+      #     stored profile.
+      profile: dev
+    variables:
+      catalog: iflix_dev
+    resources:
+      pipelines:
+        medallion_pipeline:
+          development: true
+
+  prod:
+    mode: production
+    workspace:
+      profile: prod
+    variables:
+      catalog: iflix
+    resources:
+      pipelines:
+        medallion_pipeline:
+          development: false

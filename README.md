@@ -49,6 +49,9 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 │   ├── bronze.py
 │   ├── silver.py
 │   └── gold.py
+├── databricks.yml
+├── resources
+│   └── medallion_pipeline.pipeline.yml
 ├── tests
 │   ├── bronze
 │   │   └── *_test.py    
@@ -63,6 +66,9 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 
 `deltalake/gold/` has two implementations of the same aggregation — see
 "Two ways to implement gold: batch vs. streaming" below.
+
+`databricks.yml` / `resources/medallion_pipeline.pipeline.yml` deploy
+`lakeflow/` as a pipeline — see "Deploying via Databricks Asset Bundle" below.
 ## Considerations
 
 ### Unit Testing
@@ -139,10 +145,9 @@ regardless of which track runs it in production. Nothing under `lakeflow/`
 has its own test suite: `pyspark.pipelines` isn't part of the `pyspark==4.0.0`
 pinned for this project (it ships with the Databricks Runtime pipeline
 execution context; OSS PySpark only gained it in 4.1+), so those files aren't
-importable locally at all. They're validated by deploying and running an
-actual pipeline update, not by `pytest` — deployment wiring
-(`databricks.yml` / a pipeline resource) is tracked in `plan.md` Phase 4, not
-yet present here.
+importable locally at all. They're validated by `databricks bundle validate`
+and by deploying and running an actual pipeline update, not by `pytest` — see
+"Deploying via Databricks Asset Bundle" below.
 
 ### When to still reach for a hand-rolled merge vs. the managed CDC flow
 
@@ -177,6 +182,41 @@ in the file):
   track.
 - **`auto_cdc`** — `dp.create_auto_cdc_flow`, with the pipeline creating and
   owning `spark_catalog.silver.player` as a managed streaming table.
+
+## Deploying via Databricks Asset Bundle
+
+`databricks.yml` + `resources/medallion_pipeline.pipeline.yml` package
+`lakeflow/` (bronze, silver, gold) as a single Lakeflow pipeline resource with
+`dev`/`prod` targets. Every dataset in `lakeflow/*.py` already fully-qualifies
+its own `catalog.schema.table` (bronze/silver/gold are three schemas under one
+catalog), so there's no single default schema to set on the pipeline resource
+itself — instead the catalog, landing bucket, and silver upsert strategy are
+all threaded through as pipeline parameters (the resource's `configuration:`
+block), read back in `lakeflow/*.py` via `spark.conf.get(...)`, the same
+mechanism `silver.upsert_strategy` already used before this bundle existed.
+`databricks.yml`'s `variables:` block sets the per-target values — notably
+`catalog`, which defaults to `spark_catalog` (the local-only stand-in used
+throughout this README) but is overridden to a real Unity Catalog catalog
+name for `dev`/`prod`.
+
+The full contributor loop:
+
+```
+uv run pytest tests/ integration/        # local tests — the classic deltalake/ track
+databricks bundle validate --strict -t dev
+databricks bundle deploy -t dev
+databricks bundle run -t dev medallion_pipeline
+```
+
+`bundle validate`/`deploy`/`run` need a real workspace: either
+`databricks configure --profile dev` (matching the `workspace.profile: dev` in
+`databricks.yml`) or `DATABRICKS_HOST`/`DATABRICKS_TOKEN` env vars. This repo
+doesn't ship a workspace of its own, and CI (`.github/workflows/test.yml`)
+only runs `uv run pytest tests/` — it has no workspace credentials configured,
+so bundle validation isn't wired into CI, the same reasoning as gating Phase 5
+(real-compute integration tests) behind a manual/credentialed trigger rather
+than every PR. Run `databricks bundle validate --strict -t dev` locally (or
+`-t prod`) before deploying.
 
 ## Two ways to implement gold: batch vs. streaming
 

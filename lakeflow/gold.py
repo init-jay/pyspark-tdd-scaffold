@@ -9,8 +9,12 @@ from deltalake.gold.batch_play import Transformations
 # deltalake/gold/streaming_play.py yet. See README "Two ways to implement
 # gold: batch vs. streaming".
 
+# Same per-environment catalog override as lakeflow/bronze.py — see its
+# comment and resources/medallion_pipeline.pipeline.yml.
+CATALOG = spark.conf.get("pipeline.catalog", "spark_catalog")
 
-@dp.materialized_view(name="spark_catalog.gold.user_minutes_viewed")
+
+@dp.materialized_view(name=f"{CATALOG}.gold.user_minutes_viewed")
 def user_minutes_viewed():
     """
     same full-recompute-over-silver semantics as GoldContext.RefreshGold
@@ -18,4 +22,4 @@ def user_minutes_viewed():
     table's history is exactly what a materialized view is for, so this
     reads as an MV rather than a streaming table.
     """
-    return spark.read.table("spark_catalog.silver.player").transform(Transformations.aggregate_minutes_viewed_by_user)
+    return spark.read.table(f"{CATALOG}.silver.player").transform(Transformations.aggregate_minutes_viewed_by_user)

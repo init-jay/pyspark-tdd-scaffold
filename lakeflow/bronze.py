@@ -1,13 +1,16 @@
 from pyspark import pipelines as dp
 
-# Mirrors BronzeContext.source_s3_bucket (deltalake/bronze/play.py). A
-# Lakeflow pipeline has no dataclass context to inject config through —
-# per-environment overrides come from pipeline parameters set in the
-# deployment bundle (Phase 4), not from Python here.
-SOURCE_S3_BUCKET = "s3://somelanding-bucket"
+# Mirrors BronzeContext.source_s3_bucket / destination_catalog
+# (deltalake/bronze/play.py). A Lakeflow pipeline has no dataclass context to
+# inject config through — per-environment overrides come from pipeline
+# parameters set in the deployment bundle's `configuration` block
+# (resources/medallion_pipeline.pipeline.yml), read here via
+# `spark.conf.get(...)`. See README "Deploying via Databricks Asset Bundle".
+CATALOG = spark.conf.get("pipeline.catalog", "spark_catalog")
+SOURCE_S3_BUCKET = spark.conf.get("bronze.source_s3_bucket", "s3://somelanding-bucket")
 
 
-@dp.table(name="spark_catalog.bronze.player")
+@dp.table(name=f"{CATALOG}.bronze.player")
 @dp.expect_or_drop("valid_event_id", "event_id IS NOT NULL")
 def player():
     """
