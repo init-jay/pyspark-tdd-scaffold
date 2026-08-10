@@ -8,8 +8,9 @@ from datetime import datetime
 def test_windowed_minutes_viewed(spark):
     """
     the windowing/aggregation logic is a pure function, so — same as
-    gold/play.py's aggregate_minutes_viewed_by_user — it's tested directly
-    against a static DataFrame with no streaming query involved at all.
+    gold/batch_play.py's aggregate_minutes_viewed_by_user — it's tested
+    directly against a static DataFrame with no streaming query involved at
+    all.
     """
     df = spark.createDataFrame(
         [("iflix_764504178919", 28, datetime(2026, 1, 1, 8, 15, 0))

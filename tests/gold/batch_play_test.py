@@ -1,4 +1,4 @@
-from deltalake.gold.play import GoldContext, Transformations
+from deltalake.gold.batch_play import GoldContext, Transformations
 import pytest
 from chispa.dataframe_comparer import assert_df_equality
 

@@ -5,14 +5,16 @@ from delta import DeltaTable
 @dataclass
 class GoldStreamingContext:
     """
-    unlike GoldContext (deltalake/gold/play.py), which recomputes the whole
-    aggregate from a batch read of silver every run, this pipeline keeps a
-    windowed aggregate continuously up to date via a watermarked streaming
-    read: each `trigger(availableNow=True)` run only has to account for the
-    events it hasn't seen yet, and late-arriving events within the watermark
-    correctly update the window they belong to instead of requiring a full
-    recompute. See README "Testing incremental (multi-batch) streaming
-    behaviour" for why the checkpoint is reused across test runs.
+    unlike GoldContext (deltalake/gold/batch_play.py), which recomputes the
+    whole aggregate from a batch read of silver every run, this pipeline
+    keeps a windowed aggregate continuously up to date via a watermarked
+    streaming read: each `trigger(availableNow=True)` run only has to
+    account for the events it hasn't seen yet, and late-arriving events
+    within the watermark correctly update the window they belong to instead
+    of requiring a full recompute. See README "Two ways to implement gold:
+    batch vs. streaming" for the tradeoff, and "Testing incremental
+    (multi-batch) streaming behaviour" for why the checkpoint is reused
+    across test runs.
     """
 
     # See BronzeContext (deltalake/bronze/play.py) for why "spark_catalog" is
@@ -77,18 +79,21 @@ class StreamingAggregation:
                 )
 
     @staticmethod
-    def upsert_window(_spark, _mdf, _batch_id, ctx: GoldStreamingContext):
+    def merge_into_target(targetTable: DeltaTable, _mdf):
         """
-        the windowing/aggregation happens upstream on the streaming plan (see
-        WriteWindowedAggregate), so `_mdf` here already carries Spark's
-        running per-window totals as of this batch — not just this batch's
-        contribution. `outputMode('update')` means `_mdf` only contains the
-        window+user_id groups that changed in this batch, so overwriting the
-        matched target row with the source row is correct: it's already the
-        up-to-date accumulated value, not a partial one.
-        """
-        targetTable = DeltaTable.forPath(_spark, ctx.destination_s3_bucket)
+        `outputMode('update')` upstream means `_mdf` only contains the
+        window+user_id groups that changed in this batch, and each row is
+        already Spark's up-to-date accumulated total for that window (see
+        upsert_window) — so overwriting the matched target row with the
+        source row is correct here, not a partial-value bug.
 
+        Kept separate from upsert_window's table lookup, same as
+        Transformations.merge_into_target (deltalake/silver/play.py): this
+        is the seam where you'd grow more complex merge logic — e.g. only
+        overwriting a window's total if the new value is larger, or
+        rejecting corrections outside some tolerance — without touching how
+        the target table is found or how the windowed batch is produced.
+        """
         (targetTable.alias('target')
                         .merge(
                              source = _mdf.alias('source')
@@ -97,6 +102,12 @@ class StreamingAggregation:
                         .whenMatchedUpdateAll()
                         .whenNotMatchedInsertAll()
                         .execute())
+
+    @staticmethod
+    def upsert_window(_spark, _mdf, _batch_id, ctx: GoldStreamingContext):
+        targetTable = DeltaTable.forPath(_spark, ctx.destination_s3_bucket)
+
+        StreamingAggregation.merge_into_target(targetTable, _mdf)
 
     @staticmethod
     def WriteWindowedAggregate(_spark, ctx: GoldStreamingContext):

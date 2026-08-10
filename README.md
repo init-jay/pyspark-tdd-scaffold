@@ -43,7 +43,8 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 │   ├── silver
 │   │   └── *.py
 │   └── gold
-│   │   └── *.py
+│       ├── batch_play.py
+│       └── streaming_play.py
 ├── lakeflow
 │   ├── bronze.py
 │   ├── silver.py
@@ -54,10 +55,14 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 │   ├── silver 
 │   │   └── *_test.py
 │   ├── gold 
-│       └── *_test.py          
+│   │   ├── batch_play_test.py
+│   │   └── streaming_play_test.py
 └── integration    
 
 ```
+
+`deltalake/gold/` has two implementations of the same aggregation — see
+"Two ways to implement gold: batch vs. streaming" below.
 ## Considerations
 
 ### Unit Testing
@@ -172,6 +177,35 @@ in the file):
   track.
 - **`auto_cdc`** — `dp.create_auto_cdc_flow`, with the pipeline creating and
   owning `spark_catalog.silver.player` as a managed streaming table.
+
+## Two ways to implement gold: batch vs. streaming
+
+Independently of the classic-vs-Lakeflow split above, `deltalake/gold/` has
+two implementations of "minutes viewed per user," picked based on the shape
+of the answer you actually need:
+
+- **`batch_play.py`** (`GoldContext` / `Transformations.RefreshGold`) — a
+  full recompute over silver's whole history on every run: all-time totals
+  per user, no notion of time windows. Simple, and correct by construction
+  since it always reads everything — but it reprocesses the entire silver
+  table every time, and it can't answer "how many minutes did this user
+  watch *this hour*."
+- **`streaming_play.py`** (`GoldStreamingContext` / `StreamingAggregation`)
+  — an incrementally-updated, watermarked tumbling-window aggregation:
+  totals per user *per hour*, kept continuously up to date via
+  `trigger(availableNow=True)` against a checkpoint, with late-arriving
+  events (within the watermark) correctly folded into the window they
+  belong to. Only lands in `lakeflow/` for the batch case
+  (`lakeflow/gold.py`) — there's no Lakeflow-native windowed/watermarked
+  gold pipeline yet.
+
+Reach for the batch aggregation when you just need "the current total" and
+recomputing it is cheap enough to do every run. Reach for the windowed
+streaming aggregation as soon as the question has a time dimension ("per
+hour", "per day", trending over a window) or the source table is large
+enough that a full recompute every run is wasteful — see "Keeping local gold
+streaming-aggregation tests fast" below for what that incrementality costs
+you in state-store bookkeeping, even locally.
 
 ## Package management
 

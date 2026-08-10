@@ -1,6 +1,6 @@
 from deltalake.bronze.play import BronzeContext, AutoLoad
 from deltalake.silver.play import SilverContext, Transformations, MetastoreOps
-from deltalake.gold.play import GoldContext, Transformations as GoldTransformations
+from deltalake.gold.batch_play import GoldContext, Transformations as GoldTransformations
 import pytest
 import json
 from chispa.dataframe_comparer import assert_df_equality

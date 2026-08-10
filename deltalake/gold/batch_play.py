@@ -1,6 +1,15 @@
 from dataclasses import dataclass
 import pyspark.sql.functions as F
 
+# Gold has two implementations of the same "minutes viewed per user"
+# aggregation, picked based on the shape of the answer you need — see README
+# "Two ways to implement gold: batch vs. streaming":
+#   - this file: a full recompute over silver's whole history, all-time
+#     totals per user, run on demand.
+#   - deltalake/gold/streaming_play.py: an incrementally-updated, watermarked
+#     tumbling-window aggregation (totals per user per hour), kept
+#     continuously up to date via `trigger(availableNow=True)`.
+
 @dataclass
 class GoldContext:
 
