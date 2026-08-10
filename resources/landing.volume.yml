@@ -1,0 +1,11 @@
+resources:
+  volumes:
+    landing:
+      # Assumes `catalog.landing` already exists — this bundle provisions the
+      # volume itself but not catalogs/schemas, same assumption
+      # medallion.pipeline.yml makes about catalog.bronze/silver/gold
+      # (see its comment).
+      catalog_name: ${var.catalog}
+      schema_name: landing
+      name: raw_events
+      volume_type: MANAGED

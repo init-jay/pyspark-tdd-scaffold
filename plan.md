@@ -128,11 +128,14 @@ practice.
 - [x] Add `databricks.yml` + `resources/*.yml` defining the bronze/silver/gold
       flow as a Lakeflow Job (or Pipeline resource) with `dev`/`prod` targets,
       parameterizing catalog/schema/warehouse per target.
-      Added `resources/medallion_pipeline.pipeline.yml`: one pipeline resource
+      Added `resources/medallion.pipeline.yml`: one pipeline resource
       covering `lakeflow/` (bronze/silver/gold are three schemas under one
-      catalog, so no single default schema fits); catalog, landing bucket,
-      and `silver.upsert_strategy` are all pipeline `configuration` params,
-      overridden per `dev`/`prod` target in `databricks.yml`.
+      catalog, so no single default schema fits); catalog, landing volume
+      path, and `silver.upsert_strategy` are all pipeline `configuration`
+      params, overridden per `dev`/`prod` target in `databricks.yml`. Landing
+      storage is `resources/landing.volume.yml`, a managed UC Volume,
+      seeded manually — see README "Seeding the landing volume with sample
+      data".
 - [x] Add a CI step (or documented manual command) for
       `databricks bundle validate --strict -t dev`.
       Documented as a manual command (README "Deploying via Databricks Asset

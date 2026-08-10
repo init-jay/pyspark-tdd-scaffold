@@ -10,7 +10,7 @@ from deltalake.gold.batch_play import Transformations
 # gold: batch vs. streaming".
 
 # Same per-environment catalog override as lakeflow/bronze.py — see its
-# comment and resources/medallion_pipeline.pipeline.yml.
+# comment and resources/medallion.pipeline.yml.
 CATALOG = spark.conf.get("pipeline.catalog", "spark_catalog")
 
 

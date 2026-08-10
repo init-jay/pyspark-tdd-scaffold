@@ -51,7 +51,11 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 │   └── gold.py
 ├── databricks.yml
 ├── resources
-│   └── medallion_pipeline.pipeline.yml
+│   ├── medallion.pipeline.yml
+│   └── landing.volume.yml
+├── seed
+│   ├── landing_batch_1.json
+│   └── landing_batch_2.json
 ├── tests
 │   ├── bronze
 │   │   └── *_test.py    
@@ -67,8 +71,10 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 `deltalake/gold/` has two implementations of the same aggregation — see
 "Two ways to implement gold: batch vs. streaming" below.
 
-`databricks.yml` / `resources/medallion_pipeline.pipeline.yml` deploy
+`databricks.yml` / `resources/medallion.pipeline.yml` deploy
 `lakeflow/` as a pipeline — see "Deploying via Databricks Asset Bundle" below.
+`seed/` has sample data for the landing volume the deployed pipeline reads
+from — see "Seeding the landing volume with sample data".
 ## Considerations
 
 ### Unit Testing
@@ -123,7 +129,10 @@ locally: schema inference, `cloudFiles.schemaEvolutionMode`, and
 `_rescued_data` handling all only mean something against a real Autoloader
 source. Closing it needs real compute (Databricks Connect against a
 workspace), which is tracked as its own phase in `plan.md` (Phase 5) rather
-than faked locally.
+than faked locally. "Seeding the landing volume with sample data" below lets
+you exercise `lakeflow/bronze.py`'s equivalent `cloudFiles` read manually
+against a real deployed pipeline — useful for a sanity check, but that's a
+one-off manual run, not the automated coverage Phase 5 is for.
 
 ## Two ways to run this pipeline
 
@@ -185,19 +194,24 @@ in the file):
 
 ## Deploying via Databricks Asset Bundle
 
-`databricks.yml` + `resources/medallion_pipeline.pipeline.yml` package
+`databricks.yml` + `resources/medallion.pipeline.yml` package
 `lakeflow/` (bronze, silver, gold) as a single Lakeflow pipeline resource with
 `dev`/`prod` targets. Every dataset in `lakeflow/*.py` already fully-qualifies
 its own `catalog.schema.table` (bronze/silver/gold are three schemas under one
 catalog), so there's no single default schema to set on the pipeline resource
-itself — instead the catalog, landing bucket, and silver upsert strategy are
-all threaded through as pipeline parameters (the resource's `configuration:`
-block), read back in `lakeflow/*.py` via `spark.conf.get(...)`, the same
-mechanism `silver.upsert_strategy` already used before this bundle existed.
-`databricks.yml`'s `variables:` block sets the per-target values — notably
-`catalog`, which defaults to `spark_catalog` (the local-only stand-in used
-throughout this README) but is overridden to a real Unity Catalog catalog
-name for `dev`/`prod`.
+itself — instead the catalog, landing volume path, and silver upsert strategy
+are all threaded through as pipeline parameters (the resource's
+`configuration:` block), read back in `lakeflow/*.py` via `spark.conf.get(...)`,
+the same mechanism `silver.upsert_strategy` already used before this bundle
+existed. `databricks.yml`'s `variables:` block sets the per-target values —
+notably `catalog`, which defaults to `spark_catalog` (the local-only stand-in
+used throughout this README) but is overridden to a real Unity Catalog
+catalog name for `dev`/`prod`.
+
+`resources/landing.volume.yml` declares the Auto Loader's source as a
+managed UC Volume, `catalog.landing.raw_events`, rather than a raw `s3://`
+path — see "Seeding the landing volume with sample data" below for how sample
+files actually get in there.
 
 The full contributor loop:
 
@@ -205,7 +219,7 @@ The full contributor loop:
 uv run pytest tests/ integration/        # local tests — the classic deltalake/ track
 databricks bundle validate --strict -t dev
 databricks bundle deploy -t dev
-databricks bundle run -t dev medallion_pipeline
+databricks bundle run -t dev medallion
 ```
 
 `bundle validate`/`deploy`/`run` need a real workspace: either
@@ -217,6 +231,36 @@ so bundle validation isn't wired into CI, the same reasoning as gating Phase 5
 (real-compute integration tests) behind a manual/credentialed trigger rather
 than every PR. Run `databricks bundle validate --strict -t dev` locally (or
 `-t prod`) before deploying.
+
+### Seeding the landing volume with sample data
+
+`databricks bundle deploy` creates the Volume (`resources/landing.volume.yml`)
+but doesn't put anything in it — Auto Loader has nothing to pick up until you
+land a file. `seed/landing_batch_1.json` and `seed/landing_batch_2.json` are
+the same seed-row shape `integration/play_test.py` uses locally, split into
+two batches specifically so you can prove the deployed pipeline behaves
+incrementally, not just once — see "Testing incremental (multi-batch)
+streaming behaviour" above for why that distinction matters.
+
+This is a manual step, not part of `bundle deploy`/`run` — same reasoning as
+`bundle validate` not being wired into CI: it needs a real workspace, and
+there's no seed data that's meaningful to commit as anything other than
+throwaway fixtures.
+
+```
+# dbfs: prefix is required even for UC Volume paths.
+databricks fs cp seed/landing_batch_1.json dbfs:/Volumes/iflix_dev/landing/raw_events/landing_batch_1.json --profile dev
+databricks bundle run -t dev medallion
+
+# land the second batch, then rerun — only the new event should show up in
+# silver/gold, proving the checkpoint is actually incremental.
+databricks fs cp seed/landing_batch_2.json dbfs:/Volumes/iflix_dev/landing/raw_events/landing_batch_2.json --profile dev
+databricks bundle run -t dev medallion
+```
+
+Swap `iflix_dev`/`--profile dev` for `iflix`/`--profile prod` to seed the
+`prod` target instead — the Volume path must match whatever `landing_path`
+resolves to for that target in `databricks.yml`.
 
 ## Two ways to implement gold: batch vs. streaming
 

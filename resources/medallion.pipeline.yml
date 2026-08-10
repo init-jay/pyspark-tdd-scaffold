@@ -1,6 +1,6 @@
 resources:
   pipelines:
-    medallion_pipeline:
+    medallion:
       name: "pyspark-tdd-scaffold-${bundle.target}"
 
       # Every dataset in lakeflow/*.py already fully-qualifies its own
@@ -22,7 +22,7 @@ resources:
 
       configuration:
         pipeline.catalog: ${var.catalog}
-        bronze.source_s3_bucket: ${var.source_s3_bucket}
+        landing_path: ${var.landing_path}
         silver.upsert_strategy: ${var.silver_upsert_strategy}
 
       permissions:

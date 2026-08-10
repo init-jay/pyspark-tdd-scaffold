@@ -5,5 +5,5 @@
 # exercised by `uv run pytest`, outside of an actual pipeline run/update.
 # It's validated by `databricks bundle validate` (syntax/schema only) and by
 # deploying + running an actual pipeline update via the bundle in
-# databricks.yml / resources/medallion_pipeline.pipeline.yml, not by local
+# databricks.yml / resources/medallion.pipeline.yml, not by local
 # tests. See README "Deploying via Databricks Asset Bundle".

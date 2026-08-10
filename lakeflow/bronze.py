@@ -4,10 +4,14 @@ from pyspark import pipelines as dp
 # (deltalake/bronze/play.py). A Lakeflow pipeline has no dataclass context to
 # inject config through — per-environment overrides come from pipeline
 # parameters set in the deployment bundle's `configuration` block
-# (resources/medallion_pipeline.pipeline.yml), read here via
+# (resources/medallion.pipeline.yml), read here via
 # `spark.conf.get(...)`. See README "Deploying via Databricks Asset Bundle".
 CATALOG = spark.conf.get("pipeline.catalog", "spark_catalog")
-SOURCE_S3_BUCKET = spark.conf.get("bronze.source_s3_bucket", "s3://somelanding-bucket")
+# Unlike the classic track's plain s3:// URI, the deployed bundle points this
+# at the UC Volume declared in resources/landing.volume.yml — see
+# README "Seeding the landing volume with sample data" for how sample files
+# actually get there.
+LANDING_PATH = spark.conf.get("landing_path", "/Volumes/spark_catalog/landing/raw_events")
 
 
 @dp.table(name=f"{CATALOG}.bronze.player")
@@ -22,4 +26,4 @@ def player():
                  .option("cloudFiles.format", "json")
                  .option("cloudFiles.inferColumnTypes", "true")
                  .option("cloudFiles.schemaEvolutionMode", "addNewColumns")
-                 .load(SOURCE_S3_BUCKET))
+                 .load(LANDING_PATH))

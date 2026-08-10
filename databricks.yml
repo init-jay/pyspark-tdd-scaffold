@@ -4,7 +4,7 @@ bundle:
 include:
   - resources/*.yml
 
-# These parameterize the Lakeflow pipeline in resources/medallion_pipeline.pipeline.yml
+# These parameterize the Lakeflow pipeline in resources/medallion.pipeline.yml
 # — see its `configuration:` block for how each one reaches lakeflow/*.py via
 # spark.conf.get(...), and README "Deploying via Databricks Asset Bundle".
 variables:
@@ -15,9 +15,18 @@ variables:
       default here — only resolves locally without a real UC metastore; every
       real target below overrides it with an actual UC catalog name.
     default: spark_catalog
-  source_s3_bucket:
-    description: Landing bucket the bronze Auto Loader reads from (mirrors BronzeContext.source_s3_bucket, deltalake/bronze/play.py).
-    default: s3://somelanding-bucket
+  landing_path:
+    description: >-
+      Path the landing layer's data lives at, which bronze's Auto Loader
+      reads from (mirrors BronzeContext.source_s3_bucket,
+      deltalake/bronze/play.py, which uses a plain s3:// URI locally — this
+      bundle instead lands data in the UC Volume declared in
+      resources/landing_volume.volume.yml, see README "Seeding the landing
+      volume with sample data"). Named for the landing layer itself, not
+      "bronze_*" — bronze is just its first consumer. The default below only
+      resolves for the placeholder "spark_catalog" catalog; every real target
+      overrides it to match its own catalog.
+    default: /Volumes/spark_catalog/landing/raw_events
   silver_upsert_strategy:
     description: >-
       "merge" (default, the hand-rolled DeltaTable.merge also used by the
@@ -48,18 +57,21 @@ targets:
       profile: dev
     variables:
       catalog: iflix_dev
+      landing_path: /Volumes/iflix_dev/landing/raw_events
     resources:
       pipelines:
-        medallion_pipeline:
+        medallion:
           development: true
 
-  prod:
-    mode: production
-    workspace:
-      profile: prod
-    variables:
-      catalog: iflix
-    resources:
-      pipelines:
-        medallion_pipeline:
-          development: false
+## There is no production workspace in this example, but here is where you would parameterise the deployment.
+  # prod:
+  #   mode: production
+  #   workspace:
+  #     profile: prod
+  #   variables:
+  #     catalog: iflix
+  #     landing_path: /Volumes/iflix/landing/raw_events
+  #   resources:
+  #     pipelines:
+  #       medallion:
+  #         development: false
