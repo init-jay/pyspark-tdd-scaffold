@@ -1,0 +1,136 @@
+# Modernization Plan — pyspark-tdd-scaffold (2026)
+
+Baseline audited: `pyspark==4.0.0`, `delta-spark==4.0.0`, Python 3.12.3, DBR 17 LTS
+alignment (last touched 2025-11-21). The TDD philosophy (modular pure functions,
+module-scoped fixtures, unit vs. integration split) is still the right idea for
+2026 — this plan modernizes the *implementation* around it and closes gaps the
+current code has against current Databricks conventions, rather than replacing
+the approach.
+
+Each phase is independently mergeable. Priority order reflects impact vs. effort.
+
+---
+
+## Phase 0 — Hygiene (small, do first)
+
+- [ ] Remove this repo's own `.devcontainer/` (Dockerfile + devcontainer.json).
+      The intent is a single multi-repo workspace: this repo is bind-mounted
+      as a sibling into the `brickpit` devcontainer
+      (`.devcontainer/devcontainer.json` there, opened via
+      `brickpit.code-workspace`), so a second, standalone devcontainer here is
+      redundant and just another thing to keep in sync. Update this README's
+      "Dev Environment setup" / "Mac BootStrap" section to instead point at
+      opening `brickpit.code-workspace` in the sibling `brickpit` checkout.
+      Requires the `brickpit` devcontainer to actually be able to run this
+      repo's test suite first (Java for the local Spark JVM, `uv sync` for
+      this repo's own deps) — done as part of this change, tracked in
+      `brickpit`'s own devcontainer config, not here.
+- [ ] Add CI: `.github/workflows/test.yml` running `uv sync --extra dev` +
+      `uv run pytest tests/` on push/PR. There is currently no CI at all —
+      the whole point of a TDD scaffold falls flat if tests only run locally.
+- [ ] Loosen `requires-python = "==3.12.3"` to `">=3.12,<3.13"` — pinning to a
+      single patch version forces contributors onto that exact interpreter
+      build for no real benefit.
+- [ ] Bump `moto>=3.1.16` to a current major (moto 5.x) — 3.x is multiple
+      majors behind and the mock API surface has moved on.
+- [ ] Broaden `.gitignore` beyond `*.pyc` to cover `.venv/`, `*.egg-info/`,
+      `spark-warehouse/`, `artifacts/`, `.pytest_cache/`.
+
+## Phase 1 — Modernize the existing Structured Streaming example
+
+- [ ] Replace `trigger(once=True)` with `trigger(availableNow=True)` in both
+      `deltalake/bronze/play.py` (`AutoLoad.WriteData`) and
+      `deltalake/silver/play.py` (`Transformations.PropagateData`). `Once`
+      has been superseded by `availableNow` (multi-batch, checkpoint-resumable)
+      since Spark 3.3 — this scaffold is the reference example, it should not
+      teach the deprecated trigger.
+- [ ] Move from two-level Hive-style naming (`CREATE DATABASE`, `database.table`,
+      manual `LOCATION`) to three-level Unity Catalog naming
+      (`catalog.schema.table`) in `BronzeContext`/`SilverContext` and the
+      `MetastoreOps`/setup fixtures. UC is the default governance model for
+      any workspace created in the last few years; a scaffold that only
+      demonstrates the legacy Hive metastore pattern is teaching a shape
+      production code won't have. Locally this just means renaming the
+      dataclass fields and `CREATE SCHEMA` instead of `CREATE DATABASE` —
+      full enforcement isn't testable outside a real workspace (see Phase 4).
+- [ ] Adopt `chispa.assert_df_equality` in `tests/` and `integration/` —
+      `chispa` is already a declared dev dependency but every current test
+      does manual `.count()` / `.toPandas()` checks instead. Structural
+      DataFrame equality (column order, types, values) is what chispa is for
+      and catches more than a row count.
+- [ ] Implement `deltalake/gold/play.py` — it's currently an empty stub, so
+      the medallion story the README promises (bronze → silver → gold) isn't
+      actually demonstrated end-to-end. A small aggregation (e.g. daily
+      minutes-viewed per user) with matching unit + integration tests closes
+      the loop.
+
+## Phase 2 — Add a Lakeflow Declarative Pipelines track
+
+New pipeline development on Databricks in 2026 defaults to Lakeflow
+Declarative Pipelines (formerly DLT), not hand-rolled `foreachBatch`. The
+scaffold's core idea — extract pure, unit-testable transform functions and
+keep framework glue as thin wrappers — survives that move intact, so this is
+additive, not a rewrite.
+
+- [ ] Add a parallel `lakeflow/` directory that wraps the *same*
+      `Transformations.prefix_user_id`-style pure functions already covered
+      by unit tests in thin `@dp.table` / `@dp.expect_or_drop` decorators.
+- [ ] Show the silver upsert (`delta_upsert`) done the Lakeflow-native way via
+      `create_auto_cdc_flow` (APPLY CHANGES) instead of a hand-rolled
+      `DeltaTable.merge`, and note in the README when you'd still want manual
+      merge control vs. the managed CDC flow.
+- [ ] Document in README: "two ways to run this pipeline" — classic
+      `foreachBatch`/`trigger(availableNow)` (full control, what's here today)
+      vs. Lakeflow (managed orchestration + built-in data-quality
+      expectations) — and that unit tests are written identically either way.
+
+## Phase 3 — Deployment story via DABs
+
+The scaffold currently stops at "tests pass locally" — it never shows how the
+pipeline actually ships to a workspace, which is the other half of TDD in
+practice.
+
+- [ ] Add `databricks.yml` + `resources/*.yml` defining the bronze/silver/gold
+      flow as a Lakeflow Job (or Pipeline resource) with `dev`/`prod` targets,
+      parameterizing catalog/schema/warehouse per target.
+- [ ] Add a CI step (or documented manual command) for
+      `databricks bundle validate --strict -t dev`.
+- [ ] README section: local test → bundle validate → bundle deploy →
+      bundle run, as the full contributor loop.
+
+## Phase 4 — Real-compute integration tests (optional, higher cost)
+
+- [ ] Add an alternate integration-test mode using Databricks Connect against
+      real serverless compute + a throwaway UC schema (created/torn down per
+      run), complementing the existing local-session + moto-mocked-S3
+      integration tests. This is the only way to actually catch UC
+      permission/catalog-namespace issues, which the local Hive-metastore
+      emulation can't surface.
+- [ ] Gate this behind a separate CI job (manual trigger or nightly) since it
+      needs live credentials and costs money — don't run it on every PR.
+
+## Phase 5 — Make the repo self-documenting for AI-assisted contributions
+
+- [ ] Add a project `CLAUDE.md` capturing: layer structure (`deltalake/<layer>`
+      + mirrored `tests/<layer>`), the "add a new layer" checklist, the
+      module-scoped-fixture rule, and pointers to the relevant skills already
+      available in this workspace (`databricks-pipelines`,
+      `databricks-spark-structured-streaming`, `databricks-dabs`,
+      `databricks-unity-catalog`) so an AI agent extending this repo lands on
+      the same conventions a human contributor would.
+- [ ] Once Phase 2/3 land, cross-link them from `CLAUDE.md` so an agent asked
+      to "add a new bronze source" or "deploy this" doesn't have to
+      rediscover the pattern from scratch.
+
+---
+
+## Suggested sequencing
+
+1. Phase 0 (hygiene) + Phase 1 (fix deprecated trigger, finish gold, use
+   chispa) — these are corrections to what's already here, no new surface
+   area, highest value per effort.
+2. Phase 5 (CLAUDE.md) — cheap, and makes every subsequent phase easier to
+   execute correctly via AI assistance.
+3. Phase 2 (Lakeflow track) — the biggest conceptual gap vs. 2026 convention.
+4. Phase 3 (DABs deployment) — closes the "how do I actually ship this" gap.
+5. Phase 4 (real-compute integration tests) — optional, do last, costs money.
