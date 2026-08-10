@@ -1,1 +1,6 @@
 *.pyc
+.venv/
+*.egg-info/
+spark-warehouse/
+artifacts/
+.pytest_cache/

@@ -1,0 +1,80 @@
+bundle:
+  name: pyspark-tdd-scaffold
+
+include:
+  - resources/*.yml
+
+# These parameterize the Lakeflow pipeline in resources/medallion.pipeline.yml
+# — see its `configuration:` block for how each one reaches lakeflow/*.py via
+# spark.conf.get(...), and README "Deploying via Databricks Asset Bundle".
+variables:
+  catalog:
+    description: >-
+      Unity Catalog catalog the medallion pipeline reads/writes
+      (bronze/silver/gold schemas live under it). "spark_catalog" — the
+      default here — only resolves locally without a real UC metastore; every
+      real target below overrides it with an actual UC catalog name.
+    default: spark_catalog
+  landing_path:
+    description: >-
+      Path the landing layer's data lives at, which bronze's Auto Loader
+      reads from (mirrors BronzeContext.source_s3_bucket,
+      classic/bronze/play.py, which uses a plain s3:// URI locally — this
+      bundle instead lands data in the UC Volume declared in
+      resources/landing.volume.yml, see README "Seeding the landing
+      volume with sample data"). Named for the landing layer itself, not
+      "bronze_*" — bronze is just its first consumer. The default below only
+      resolves for the placeholder "spark_catalog" catalog; every real target
+      overrides it to match its own catalog.
+    default: /Volumes/spark_catalog/landing/raw_events
+  silver_upsert_strategy:
+    description: >-
+      "auto_cdc" (default, dp.create_auto_cdc_flow) or "merge" (the
+      hand-rolled DeltaTable.merge also used by the classic/
+      track, run via a ForEachBatch Sink). "merge" is opt-in, not default,
+      because its sink failed outright against a real Databricks Free
+      Edition workspace ([SINKS_NOT_SUPPORTED_IN_SEG]) — auto_cdc validated
+      cleanly there instead. See README "When to still reach for a
+      hand-rolled merge vs. the managed CDC flow".
+    default: auto_cdc
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      # Point this at a real workspace before deploying — this repo doesn't
+      # ship a workspace of its own. See README. Resolves via
+      # ~/.databrickscfg, so any of the following work as long as a "dev"
+      # profile ends up there:
+      #   - `databricks configure --profile dev` / `databricks auth login
+      #     --profile dev`, run manually.
+      #   - the Databricks VS Code extension: if you've already signed in
+      #     through its UI (status bar workspace picker, or Command Palette →
+      #     "Databricks: Configure workspace"), it auto-manages its own
+      #     profile in the same file — often named after your OS user, not
+      #     "dev". Check `~/.databrickscfg` for the profile it created and
+      #     either rename it to "dev" or change `profile:` below to match.
+      #   - DATABRICKS_CONFIG_PROFILE/DATABRICKS_HOST env vars instead of a
+      #     stored profile.
+      profile: dev
+    variables:
+      catalog: workspace #default in databricks free edition
+      landing_path: /Volumes/workspace/landing/raw_events
+    resources:
+      pipelines:
+        medallion:
+          development: true
+
+## There is no production workspace in this example, but here is where you would parameterise the deployment.
+  # prod:
+  #   mode: production
+  #   workspace:
+  #     profile: prod
+  #   variables:
+  #     catalog: iflix
+  #     landing_path: /Volumes/iflix/landing/raw_events
+  #   resources:
+  #     pipelines:
+  #       medallion:
+  #         development: false

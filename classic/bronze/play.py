@@ -4,7 +4,12 @@ from dataclasses import dataclass
 class BronzeContext:
     
     source_s3_bucket: str = f"s3://somelanding-bucket"
-    destination_database: str = "iflix_bronze"
+    # In a real workspace this is a Unity Catalog catalog name (e.g. "iflix"),
+    # set per-environment via the deployment bundle (see Phase 3). Locally,
+    # "spark_catalog" is the only catalog registered without a real UC
+    # metastore, so it's the default here too.
+    destination_catalog: str = "spark_catalog"
+    destination_schema: str = "bronze"
     destination_table: str = "player"
     destination_s3_bucket : str = f"s3://very-secure-bronze-bucket/player/data"
     checkpoint: str = f"s3://very-secure-bronze-bucket/player/checkpoint"
@@ -21,7 +26,7 @@ class AutoLoad:
         (_mdf.write.format('delta')
                    .mode('append')
                    .option('path', ctx.destination_s3_bucket)
-                   .saveAsTable(f'{ctx.destination_database}.{ctx.destination_table}')
+                   .saveAsTable(f'{ctx.destination_catalog}.{ctx.destination_schema}.{ctx.destination_table}')
         )
     
     @staticmethod
@@ -53,7 +58,7 @@ class AutoLoad:
                                .foreachBatch(lambda mdf, batch_id: AutoLoad.microbatch_ops(mdf, batch_id, ctx))
                 )
 
-        _query = _write.trigger(once=True).start()
+        _query = _write.trigger(availableNow=True).start()
         _query.awaitTermination()
         
 

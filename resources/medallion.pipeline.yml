@@ -1,0 +1,47 @@
+resources:
+  pipelines:
+    medallion:
+      name: "pyspark-tdd-scaffold-${bundle.target}"
+
+      # Every dataset in lakeflow/*.py already fully-qualifies its own
+      # catalog.schema.table (bronze/silver/gold are three different schemas
+      # under one catalog), so there's no single default `schema`/`target` to
+      # set here — the catalog itself is also threaded through as a pipeline
+      # `configuration` parameter below (`pipeline.catalog`), read via
+      # `spark.conf.get(...)` in lakeflow/bronze.py, silver.py, gold.py.
+      # `catalog:`/`schema:` here are required anyway — UC pipelines reject
+      # deployment without both set (confirmed against a real workspace),
+      # even though every dataset name already qualifies its own schema and
+      # neither field ends up used for actual publishing. `schema:` is
+      # arbitrary; "bronze" was picked only because it already exists.
+      catalog: ${var.catalog}
+      schema: bronze
+
+      libraries:
+        - glob:
+            include: ../lakeflow/**
+
+      # Repo root, not ../lakeflow: root_path is what lands on the pipeline's
+      # sys.path, and lakeflow/silver.py + gold.py do
+      # `from classic.<layer>.<module> import Transformations` — classic/
+      # is a sibling of lakeflow/, so it only becomes importable if the repo
+      # root itself is on sys.path (confirmed against a real workspace:
+      # `root_path: ../lakeflow` produced `ModuleNotFoundError: No module
+      # named 'classic'` on `databricks bundle run --validate-only`).
+      # `libraries.glob` above still scopes *pipeline dataset* discovery to
+      # lakeflow/ only — classic/ has no `@dp.*` decorators to find.
+      root_path: ..
+
+      serverless: true
+      photon: true
+      continuous: false
+      channel: current
+
+      configuration:
+        pipeline.catalog: ${var.catalog}
+        landing_path: ${var.landing_path}
+        silver.upsert_strategy: ${var.silver_upsert_strategy}
+
+      permissions:
+        - level: CAN_VIEW
+          group_name: "users"

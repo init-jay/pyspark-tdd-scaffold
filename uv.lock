@@ -1,6 +1,6 @@
 version = 1
 revision = 3
-requires-python = "==3.12.3"
+requires-python = "==3.12.*"
 
 [[package]]
 name = "boto3"
@@ -338,7 +338,7 @@ dev = [
 requires-dist = [
     { name = "chispa", marker = "extra == 'dev'", specifier = ">=0.9.2" },
     { name = "delta-spark", specifier = "==4.0.0" },
-    { name = "moto", marker = "extra == 'dev'", specifier = ">=3.1.16" },
+    { name = "moto", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "pyspark", specifier = "==4.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.1.2" },
 ]
