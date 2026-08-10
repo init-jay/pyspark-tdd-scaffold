@@ -13,7 +13,7 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
 
 ## Phase 0 — Hygiene (small, do first)
 
-- [ ] Remove this repo's own `.devcontainer/` (Dockerfile + devcontainer.json).
+- [x] Remove this repo's own `.devcontainer/` (Dockerfile + devcontainer.json).
       The intent is a single multi-repo workspace: this repo is bind-mounted
       as a sibling into the `brickpit` devcontainer
       (`.devcontainer/devcontainer.json` there, opened via
@@ -25,15 +25,15 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
       repo's test suite first (Java for the local Spark JVM, `uv sync` for
       this repo's own deps) — done as part of this change, tracked in
       `brickpit`'s own devcontainer config, not here.
-- [ ] Add CI: `.github/workflows/test.yml` running `uv sync --extra dev` +
+- [x] Add CI: `.github/workflows/test.yml` running `uv sync --extra dev` +
       `uv run pytest tests/` on push/PR. There is currently no CI at all —
       the whole point of a TDD scaffold falls flat if tests only run locally.
-- [ ] Loosen `requires-python = "==3.12.3"` to `">=3.12,<3.13"` — pinning to a
+- [x] Loosen `requires-python = "==3.12.3"` to `">=3.12,<3.13"` — pinning to a
       single patch version forces contributors onto that exact interpreter
       build for no real benefit.
-- [ ] Bump `moto>=3.1.16` to a current major (moto 5.x) — 3.x is multiple
+- [x] Bump `moto>=3.1.16` to a current major (moto 5.x) — 3.x is multiple
       majors behind and the mock API surface has moved on.
-- [ ] Broaden `.gitignore` beyond `*.pyc` to cover `.venv/`, `*.egg-info/`,
+- [x] Broaden `.gitignore` beyond `*.pyc` to cover `.venv/`, `*.egg-info/`,
       `spark-warehouse/`, `artifacts/`, `.pytest_cache/`.
 
 ## Phase 1 — Modernize the existing Structured Streaming example
