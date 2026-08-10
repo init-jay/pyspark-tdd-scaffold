@@ -46,8 +46,8 @@ was visible to `bundle validate` or to local `pytest`.
 `databricks.yml`) or `DATABRICKS_HOST`/`DATABRICKS_TOKEN` env vars. This repo
 doesn't ship a workspace of its own, and CI (`.github/workflows/test.yml`)
 only runs `uv run pytest tests/` — it has no workspace credentials configured,
-so bundle validation isn't wired into CI, the same reasoning as gating Phase 5
-(real-compute integration tests) behind a manual/credentialed trigger rather
+so bundle validation isn't wired into CI, the same reasoning as gating
+real-compute integration tests behind a manual/credentialed trigger rather
 than every PR. Run `databricks bundle validate --strict -t dev` locally (or
 `-t prod`) before deploying.
 

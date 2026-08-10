@@ -55,12 +55,12 @@ This is a real, currently-unclosed gap, not an oversight to route around
 locally: schema inference, `cloudFiles.schemaEvolutionMode`, and
 `_rescued_data` handling all only mean something against a real Autoloader
 source. Closing it needs real compute (Databricks Connect against a
-workspace), which is tracked as its own phase in `plan.md` (Phase 5) rather
-than faked locally. "[Seeding the landing volume with sample
+workspace) rather than faked locally — not yet done in this repo. "[Seeding
+the landing volume with sample
 data](deployment.md#seeding-the-landing-volume-with-sample-data)" lets you
 exercise `lakeflow/bronze.py`'s equivalent `cloudFiles` read manually against
 a real deployed pipeline — useful for a sanity check, but that's a one-off
-manual run, not the automated coverage Phase 5 is for.
+manual run, not automated coverage.
 
 ## Keeping local gold streaming-aggregation tests fast
 

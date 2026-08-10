@@ -52,7 +52,7 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
       demonstrates the legacy Hive metastore pattern is teaching a shape
       production code won't have. Locally this just means renaming the
       dataclass fields and `CREATE SCHEMA` instead of `CREATE DATABASE` —
-      full enforcement isn't testable outside a real workspace (see Phase 5).
+      full enforcement isn't testable outside a real workspace.
 - [x] Adopt `chispa.assert_df_equality` in `tests/` and `integration/` —
       `chispa` is already a declared dev dependency but every current test
       does manual `.count()` / `.toPandas()` checks instead. Structural
@@ -94,10 +94,11 @@ immediately after Phase 1 rather than alongside the additive tracks below.
 - [x] Resolve the untested `AutoLoad.ReadSource` gap: either swap in a locally
       testable substitute for the `cloudFiles` source in a dedicated read-path test,
       or explicitly document in the README that the Autoloader read path is untested
-      by design pending the Phase 5 real-compute integration tests.
+      by design pending real-compute integration tests.
       Documented in README ("Known gap: the AutoLoader read path is untested") —
       a local substitute isn't feasible since `cloudFiles` only runs on Databricks
-      Runtime; closing it for real needs the Phase 5 real-compute tests.
+      Runtime; closing it for real needs real-compute integration tests against
+      an actual workspace.
 
 ## Phase 3 — Add a Lakeflow Declarative Pipelines track
 
@@ -169,8 +170,8 @@ practice.
       `databricks bundle validate --strict -t dev`.
       Documented as a manual command (README "Deploying via Databricks Asset
       Bundle") rather than wired into CI — this repo's CI has no workspace
-      credentials configured, same reasoning as gating Phase 5 behind a
-      manual/credentialed trigger instead of every PR.
+      credentials configured, same reasoning as gating real-compute integration
+      tests behind a manual/credentialed trigger instead of every PR.
 - [x] README section: local test → bundle validate → bundle deploy →
       bundle run, as the full contributor loop.
 - [x] Renamed `deltalake/` → `classic/` repo-wide (package, every import,
@@ -187,26 +188,16 @@ practice.
       exactly the boundary `classic/`'s own `Transformations`/`*Context`
       split was already drawing pre-Lakeflow.
 
-## Phase 5 — Real-compute integration tests (optional, higher cost)
-
-- [ ] Add an alternate integration-test mode using Databricks Connect against
-      real serverless compute + a throwaway UC schema (created/torn down per
-      run), complementing the existing local-session + moto-mocked-S3
-      integration tests. This is the only way to actually catch UC
-      permission/catalog-namespace issues, which the local Hive-metastore
-      emulation can't surface.
-- [ ] Gate this behind a separate CI job (manual trigger or nightly) since it
-      needs live credentials and costs money — don't run it on every PR.
-
 ## Phase 6 — Make the repo self-documenting for AI-assisted contributions
 
 - [ ] Add a project `CLAUDE.md` capturing: layer structure (`classic/<layer>`
-      + mirrored `tests/<layer>`), the "add a new layer" checklist, the
-      module-scoped-fixture rule, and pointers to the relevant skills already
-      available in this workspace (`databricks-pipelines`,
-      `databricks-spark-structured-streaming`, `databricks-dabs`,
-      `databricks-unity-catalog`) so an AI agent extending this repo lands on
-      the same conventions a human contributor would.
+      + mirrored `tests/<layer>`), the "add a new layer" checklist, and the
+      module-scoped-fixture rule, so an AI agent extending this repo lands on
+      the same conventions a human contributor would. Scope this to
+      this repo's own conventions, not vendor-specific tooling — no pointers
+      to the Databricks skills available in the wider `brickpit` workspace;
+      those are generic to Databricks development, not particular to how
+      this repo is put together.
 - [ ] Once Phase 3/4 land, cross-link them from `CLAUDE.md` so an agent asked
       to "add a new bronze source" or "deploy this" doesn't have to
       rediscover the pattern from scratch.
@@ -224,4 +215,3 @@ practice.
    execute correctly via AI assistance.
 4. Phase 3 (Lakeflow track) — the biggest conceptual gap vs. 2026 convention.
 5. Phase 4 (DABs deployment) — closes the "how do I actually ship this" gap.
-6. Phase 5 (real-compute integration tests) — optional, do last, costs money.
