@@ -1,31 +1,104 @@
 # pyspark-tdd-scaffold
-example project demonstrating test driven pyspark structured streaming development with local testing capability
+Example project demonstrating test driven pyspark structured streaming development with fast local unit testing and remote integration testing.
 
-we are using [deltalake medallion architecture](https://databricks.com/it/glossary/medallion-architecture) in this example, but the considerations and benefits apply more generally
+## Developer Workflow
+
+Tests first run entirely against a local, embedded Spark session with fixtured data — nothing touches
+a real workspace until you deliberately deploy. This enables changes to `fail fast` early in the development cycle for both humans and AI agents modifying the project. Fully fixtured local tests also allow you to test possible future scenarios that have not yet been encountered in actual dev workspace historical data.
+
+
+Once local tests pass, the codebase is then deployed to a real Databricks Workspace (dev) via DABs, where the same codebase can run on actual DBR runtimes against higher volume dev data.
+
+```mermaid
+flowchart LR
+    subgraph Local["Local — no workspace needed"]
+        direction LR
+        C(["write code"])
+        PT(["uv run pytest tests/"])
+        C --> PT
+    end
+    subgraph Workspace["Databricks Workspace (dev)"]
+        direction LR
+        BV(["bundle validate"])
+        BD(["bundle deploy"])
+        BR(["bundle run"])
+        BV --> BD --> BR
+    end
+    PT -->|tests pass| BV
+```
+
+See [docs/get-started.md](docs/get-started.md) for dev environment setup and
+running the tests locally, and [docs/deployment.md](docs/deployment.md) for
+the full contributor loop, including what each dry-run step has caught in
+practice.
+
+## Data Flow
+
+We are using [deltalake medallion architecture](https://databricks.com/it/glossary/medallion-architecture) in this repo, but the logic of incremental curation through layers is transferrable beyond medallion naming conventions.
+
+Repo files are organised by each layer's transformations (.py files) which build the data object.
+
+Typically, the relationship is 1-to-1, where a single transformation builds a single data object. This convention can be flexed though, where a transformation (.py) can modify multiple data objects (multiple sinks). 
+
+If you are used to `dbt`'s convention of defining data object (models), where the relationship is strictly 1-to-1, maybe think of `dbt`'s way as "object centric" and this repo's convention as "transform centric".
+
+
+```mermaid
+flowchart BT
+    
+        L[Landing<br/> raw data]
+        subgraph Bronze
+            AL(["Ingestion"])
+            B[structured data]
+            AL --> B
+        end
+        L --> AL
+        subgraph Silver
+            DC(["Dedupe, Cleanse"])
+            S[cleansed data]
+            DC --> S
+        end
+        subgraph Gold
+            WA(["Windowed Aggregation"])
+            T[aggregated data]
+            WA --> T
+        end
+        S --> WA
+    B --> DC
+
+    subgraph Legend
+        direction LR
+        LD[data object]
+        LT(["transformation"])
+    end
+
+    style Bronze fill:#8C5A2B,color:#000
+    style Silver fill:#C0C0C0,color:#000
+    style Gold fill:#FFD700,color:#000
+```
 
 ### Landing Mechanism
 
-this codebase assumes files arrive in a landing layer (s3 bucket), i.e. push based ingestion.
+This repo assumes files arrive in a landing layer (s3 bucket or UC Volume), i.e. push based ingestion.
 
-optionally we can modify this into a pull based ingestion design by changing the bronze layer logic to pull data (e.g. from a kafka topic)
+Optionally we can modify this into a pull based ingestion design by changing the bronze layer logic to pull data (e.g. from a kafka topic), but it is not explored within this repo.
 
-## Dev Environment setup
+## Pipeline Style
 
-This repo has no devcontainer of its own. It's developed as a sibling checkout
-bind-mounted into the [`brickpit`](https://github.com/init-jay/brickpit)
-devcontainer, which provides the Linux runtime (JDK for the local Spark JVM,
-`uv`, etc.) and runs this repo's test suite from there.
+Bronze and silver each run as either a hand-rolled `foreachBatch` job
+(`classic/`) or a managed Lakeflow Declarative Pipeline (`lakeflow/`) —
+two distinct deployment paths:
 
-To get set up:
+- **Classic** (`classic/`) — would deploy to production as a Databricks Job
+  made of **notebook tasks**, but that deployment isn't demonstrated in this
+  repo (only tested locally via `pytest`). This is the classical pattern seen around ~2022.
+- **Lakeflow** (`lakeflow/`) — deploys as a Lakeflow pipeline resource via
+  Databricks Asset Bundle, which *is* demonstrated end-to-end. This is the modern pattern more typical of greenfield projects ~2025.
 
-1. Clone this repo as a sibling of `brickpit` on the host, e.g.
-   `~/code/brickpit` and `~/code/pyspark-tdd-scaffold`.
-2. Open `brickpit.code-workspace` from the `brickpit` checkout in VS Code and
-   start its devcontainer — this repo appears bind-mounted alongside it.
+In this repo, `lakeflow/` deliberately imports from `classic/` to play with the interoperability and explore a possible upgrade path for brownfield projects.
 
-`brickpit`'s devcontainer `postCreateCommand` runs `uv sync --extra dev` in
-this repo automatically, so `uv run pytest tests/` works immediately once the
-container is up.
+See
+[docs/layout.md](docs/layout.md) for the full breakdown of these choices.
 
 ## Project Layout
 
@@ -76,26 +149,6 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 pipeline, and `seed/` has sample data for the landing volume it reads from —
 see [docs/deployment.md](docs/deployment.md).
 
-## Package management
-
-```
-uv sync --extra dev
-```
-
-## Run Tests
-
-Run a single test
-```
-uv run pytest tests/bronze/play_test.py
-```
-
-Run all the tests
-```
-uv run pytest tests/
-```
-
-When these tests run, they will create a bunch of files under `./spark-warehouse` directory, the files are cleaned up after tests completion but you can modify the tests so that the artifacts remain if you are curious about the workings of the delta log and relevant parquet files.
-
 ## Reference dataset
 
 loosely basing off of the iFlix dataset here (just referencing the data shape)
@@ -104,6 +157,7 @@ https://www.kaggle.com/datasets/aungpyaeap/movie-streaming-datasets-iflix
 
 ## Docs
 
+- [docs/get-started.md](docs/get-started.md) — dev environment setup, package management, running the test suite locally
 - [docs/layout.md](docs/layout.md) — classic vs. Lakeflow pipeline tracks, migrating a brownfield pipeline, merge vs. managed CDC upsert strategies, batch vs. streaming gold
 - [docs/testing.md](docs/testing.md) — unit/integration testing approach, testing incremental streaming behaviour, known gaps, keeping streaming tests fast
 - [docs/deployment.md](docs/deployment.md) — deploying via Databricks Asset Bundle, seeding the landing volume with sample data

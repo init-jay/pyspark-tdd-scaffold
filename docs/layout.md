@@ -6,18 +6,26 @@ implementations.
 
 ## Two ways to run this pipeline
 
+These are two distinct deployment paths, not just two coding styles:
+
 - **Classic** (`classic/`) — hand-rolled `foreachBatch` + `trigger(availableNow=True)`,
   explicit checkpoint/schema-location plumbing via the `*Context` dataclasses,
   a hand-rolled `DeltaTable.merge` for the silver upsert. Full control. This
-  is what's implemented and tested end-to-end today, and it's *the*
-  pre-Lakeflow way of building this kind of pipeline — the pattern most
-  existing (brownfield) Databricks pipelines are still written in.
+  is *the* pre-Lakeflow way of building this kind of pipeline — the pattern
+  most existing (brownfield) Databricks pipelines are still written in, and
+  in production it deploys as a Databricks Job made of **notebook (or wheel)
+  tasks** on a schedule/trigger. It's implemented and tested end-to-end
+  locally via `pytest` today, but that Jobs/notebook-task deployment itself
+  is *not demonstrated in this repo* — there's no bundle job resource for
+  `classic/`, only for `lakeflow/` (see [deployment.md](deployment.md)).
 - **Lakeflow Declarative Pipelines** (`lakeflow/`, formerly DLT) — the same
   bronze → silver → gold flow expressed as `@dp.table` / `@dp.materialized_view`
   datasets. Managed orchestration, automatic checkpoint/schema-location
   handling, and built-in data-quality expectations (`@dp.expect_or_drop`)
-  instead of reimplementing them. The silver upsert itself is further
-  config-selectable within this track — see below.
+  instead of reimplementing them. Deploys as a Lakeflow pipeline resource via
+  Databricks Asset Bundle — this path *is* demonstrated end-to-end in this
+  repo (see [deployment.md](deployment.md)). The silver upsert itself is
+  further config-selectable within this track — see below.
 
 Both wrap the *same* pure transform functions —
 `Transformations.prefix_user_id`, `Transformations.aggregate_minutes_viewed_by_user`,
