@@ -181,17 +181,65 @@ via the `silver.upsert_strategy` pipeline parameter (`spark.conf.get(...)`,
 set through the deployment bundle's `configuration`, not a value you'd edit
 in the file):
 
-- **`merge`** (default) — the same `DeltaTable.merge` as the classic track,
+- **`auto_cdc`** (default) — `dp.create_auto_cdc_flow`, with the pipeline
+  creating and owning `spark_catalog.silver.player` as a managed streaming
+  table. Matches the "default to `create_auto_cdc_flow` for new work"
+  guidance above, and it's the only one of the two confirmed to actually run
+  — see below.
+- **`merge`** (opt-in) — the same `DeltaTable.merge` as the classic track,
   run through a `@dp.foreach_batch_sink` instead of a hand-rolled
-  `writeStream.foreachBatch`. Kept as the default here specifically to show
-  a Lakeflow pipeline isn't all-or-nothing on managed CDC, even though
+  `writeStream.foreachBatch`. Exists specifically to show a Lakeflow
+  pipeline isn't all-or-nothing on managed CDC, even though
   `create_auto_cdc_flow` is the better default for new work per the guidance
-  above. Because a `ForEachBatch Sink` merges into a table the pipeline
-  doesn't own, the target must already exist — e.g. via
+  above — doubly so now that it's also the one confirmed to work everywhere.
+  Because a `ForEachBatch Sink` merges into a table the pipeline doesn't
+  own, the target must already exist — e.g. via
   `MetastoreOps.create_delta_table`, reused unmodified from the classic
   track.
-- **`auto_cdc`** — `dp.create_auto_cdc_flow`, with the pipeline creating and
-  owning `spark_catalog.silver.player` as a managed streaming table.
+
+**`merge` failed outright against a real Databricks Free Edition workspace**
+— confirmed via `databricks bundle run -t dev medallion --validate-only`:
+`[SINKS_NOT_SUPPORTED_IN_SEG] ... Supported pipeline sinks are Delta,
+jdbcStreaming, Kafka, and postgresql`, rejecting the `ForEachBatch Sink`.
+`auto_cdc` validated cleanly right after against the same workspace/target as
+a control, since it doesn't use a sink at all.
+
+That error name points at serverless egress control (SEG) — but [Databricks'
+own docs](https://docs.databricks.com/aws/en/security/network/serverless-network-security/network-policies)
+gate SEG to the Enterprise tier, and this is a Free Edition workspace, so SEG
+itself shouldn't be a licensed, toggleable feature here. Likely explanation:
+Free Edition's serverless compute has its own built-in network-egress
+restriction (a free, shared tier has obvious reasons to limit arbitrary
+egress) that reuses SEG's validation path/error code internally, rather than
+Free Edition actually having the paid SEG feature turned on — but that's an
+inference, not something confirmed via the CLI (no exposed
+settings/network-connectivity-config surfaced it either way).
+
+[Databricks' "Use sinks in pipelines" docs](https://docs.databricks.com/aws/en/ldp/ldp-sinks)
+reconcile the *why*, independent of the tier question: "Serverless egress
+control supports only Kafka and Delta Lake sink connectors" — a
+`ForEachBatch Sink` running arbitrary Python (our `Transformations.merge_into_target`
+call) is neither, so it's excluded from that allowlist categorically, not
+because of anything specific to our merge logic. [Databricks' ForEachBatch
+sink docs](https://docs.databricks.com/aws/en/ldp/for-each-batch) confirm our
+usage pattern itself is correct per the API's own contract — "designed for
+streaming queries, such as `append_flow`" and explicitly "not intended for
+batch-only pipelines or for `AutoCDC` semantics," which is exactly how
+`lakeflow/silver.py` uses it — but say nothing about SEG, tiers, or
+serverless-vs-classic compute, so they don't resolve the Free-Edition
+question either way. They do add one relevant caveat worth flagging: a
+ForEachBatch Sink's pipeline "does not track what data is written," so full
+refreshes/cleanup of `silver_merge_sink`'s output is on you, not the
+pipeline — consistent with the target table already being unowned by the
+pipeline (see the `merge` bullet above).
+
+What's not in question, from any of this, is the reproduced behavior:
+`merge` doesn't run on this workspace — which is why `auto_cdc`, not
+`merge`, is `silver_upsert_strategy`'s default (`databricks.yml`). If you
+want to try `merge` anyway — a different workspace may not hit this at all —
+set `silver_upsert_strategy: merge` for that target, or set `serverless:
+false` on the pipeline resource to use classic compute instead (untested in
+this repo).
 
 ## Deploying via Databricks Asset Bundle
 
@@ -218,10 +266,21 @@ The full contributor loop:
 
 ```
 uv run pytest tests/ integration/        # local tests — the classic deltalake/ track
-databricks bundle validate --strict -t dev
+databricks bundle validate --strict -t dev     # config/schema check, no workspace calls beyond auth
 databricks bundle deploy -t dev
-databricks bundle run -t dev medallion
+databricks bundle run -t dev medallion --validate-only   # dry run: compiles the pipeline graph, writes nothing
+databricks bundle run -t dev medallion                   # the real thing
 ```
+
+`bundle validate` only checks `databricks.yml`/`resources/*.yml` — it can't
+catch bugs in `lakeflow/*.py` itself, since those files aren't importable
+locally (see "Two ways to run this pipeline" above). `bundle run
+--validate-only` is the actual dry run: it deploys and executes the pipeline
+graph for real (imports, `@dp.table`/`create_auto_cdc_flow`/sink definitions
+all run) without processing or writing any data. It's how the two bugs above
+(`ModuleNotFoundError: No module named 'deltalake'` from a wrong `root_path`,
+and the SEG/`ForEachBatch Sink` incompatibility) actually got caught — neither
+was visible to `bundle validate` or to local `pytest`.
 
 `bundle validate`/`deploy`/`run` need a real workspace: either
 `databricks configure --profile dev` (matching the `workspace.profile: dev` in

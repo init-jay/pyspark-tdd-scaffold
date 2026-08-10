@@ -135,7 +135,22 @@ practice.
       params, overridden per `dev`/`prod` target in `databricks.yml`. Landing
       storage is `resources/landing.volume.yml`, a managed UC Volume,
       seeded manually — see README "Seeding the landing volume with sample
-      data".
+      data" (`seed/seed_landing.sh`, idempotent).
+
+      Deployed and dry-run (`databricks bundle run -t dev medallion
+      --validate-only`) against a real workspace, which caught two bugs
+      `bundle validate` and local `pytest` couldn't: `root_path: ../lakeflow`
+      left `deltalake/` off `sys.path` (lakeflow/silver.py and gold.py import
+      from it) — fixed to `root_path: ..`; and the default
+      `silver_upsert_strategy: merge`'s `@dp.foreach_batch_sink` doesn't run
+      at all against this real (Free Edition) workspace
+      (`[SINKS_NOT_SUPPORTED_IN_SEG]`) — `auto_cdc` validates cleanly there
+      instead. That error name points at serverless egress control, which
+      Databricks' docs gate to the Enterprise tier — surprising on Free
+      Edition, so likely Free Edition's serverless compute has its own
+      egress restriction reusing SEG's error path, not licensed SEG itself;
+      unconfirmed, but the failure itself is reproduced. See README "When to
+      still reach for a hand-rolled merge vs. the managed CDC flow".
 - [x] Add a CI step (or documented manual command) for
       `databricks bundle validate --strict -t dev`.
       Documented as a manual command (README "Deploying via Databricks Asset

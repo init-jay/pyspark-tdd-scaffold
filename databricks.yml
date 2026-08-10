@@ -29,11 +29,14 @@ variables:
     default: /Volumes/spark_catalog/landing/raw_events
   silver_upsert_strategy:
     description: >-
-      "merge" (default, the hand-rolled DeltaTable.merge also used by the
-      classic deltalake/ track) or "auto_cdc" (dp.create_auto_cdc_flow). See
-      README "When to still reach for a hand-rolled merge vs. the managed CDC
-      flow".
-    default: merge
+      "auto_cdc" (default, dp.create_auto_cdc_flow) or "merge" (the
+      hand-rolled DeltaTable.merge also used by the classic deltalake/
+      track, run via a ForEachBatch Sink). "merge" is opt-in, not default,
+      because its sink failed outright against a real Databricks Free
+      Edition workspace ([SINKS_NOT_SUPPORTED_IN_SEG]) — auto_cdc validated
+      cleanly there instead. See README "When to still reach for a
+      hand-rolled merge vs. the managed CDC flow".
+    default: auto_cdc
 
 targets:
   dev:
