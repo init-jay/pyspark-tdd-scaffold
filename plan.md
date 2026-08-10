@@ -39,8 +39,8 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
 ## Phase 1 — Modernize the existing Structured Streaming example
 
 - [x] Replace `trigger(once=True)` with `trigger(availableNow=True)` in both
-      `deltalake/bronze/play.py` (`AutoLoad.WriteData`) and
-      `deltalake/silver/play.py` (`Transformations.PropagateData`). `Once`
+      `classic/bronze/play.py` (`AutoLoad.WriteData`) and
+      `classic/silver/play.py` (`Transformations.PropagateData`). `Once`
       has been superseded by `availableNow` (multi-batch, checkpoint-resumable)
       since Spark 3.3 — this scaffold is the reference example, it should not
       teach the deprecated trigger.
@@ -58,7 +58,7 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
       does manual `.count()` / `.toPandas()` checks instead. Structural
       DataFrame equality (column order, types, values) is what chispa is for
       and catches more than a row count.
-- [x] Implement `deltalake/gold/play.py` — it's currently an empty stub, so
+- [x] Implement `classic/gold/play.py` — it's currently an empty stub, so
       the medallion story the README promises (bronze → silver → gold) isn't
       actually demonstrated end-to-end. A small aggregation (e.g. daily
       minutes-viewed per user) with matching unit + integration tests closes
@@ -87,7 +87,7 @@ immediately after Phase 1 rather than alongside the additive tracks below.
       `dropDuplicatesWithinWatermark`) as a new layer or an alternate gold pipeline.
       Watermarked stateful processing is the hardest and most-asked-about part of
       Structured Streaming, and the scaffold currently has zero coverage of it.
-      Added `deltalake/gold/streaming_play.py`: a watermarked, tumbling-window
+      Added `classic/gold/streaming_play.py`: a watermarked, tumbling-window
       `foreachBatch`-merge aggregation alongside the existing batch `RefreshGold`,
       with `tests/gold/streaming_play_test.py` covering cross-batch accumulation
       within a window and events being dropped once the watermark passes them.
@@ -140,17 +140,31 @@ practice.
       Deployed and dry-run (`databricks bundle run -t dev medallion
       --validate-only`) against a real workspace, which caught two bugs
       `bundle validate` and local `pytest` couldn't: `root_path: ../lakeflow`
-      left `deltalake/` off `sys.path` (lakeflow/silver.py and gold.py import
-      from it) — fixed to `root_path: ..`; and the default
-      `silver_upsert_strategy: merge`'s `@dp.foreach_batch_sink` doesn't run
-      at all against this real (Free Edition) workspace
-      (`[SINKS_NOT_SUPPORTED_IN_SEG]`) — `auto_cdc` validates cleanly there
-      instead. That error name points at serverless egress control, which
-      Databricks' docs gate to the Enterprise tier — surprising on Free
-      Edition, so likely Free Edition's serverless compute has its own
-      egress restriction reusing SEG's error path, not licensed SEG itself;
-      unconfirmed, but the failure itself is reproduced. See README "When to
-      still reach for a hand-rolled merge vs. the managed CDC flow".
+      left `classic/` off `sys.path` (lakeflow/silver.py and gold.py import
+      from it) — fixed to `root_path: ..`; and `silver_upsert_strategy:
+      merge`'s `@dp.foreach_batch_sink` doesn't run at all against this real
+      (Free Edition) workspace (`[SINKS_NOT_SUPPORTED_IN_SEG]`) — `auto_cdc`
+      validates cleanly there instead. That error name points at serverless
+      egress control, which Databricks' docs gate to the Enterprise tier —
+      surprising on Free Edition, so likely Free Edition's serverless
+      compute has its own egress restriction reusing SEG's error path, not
+      licensed SEG itself; unconfirmed, but the failure itself is
+      reproduced. Consequently flipped `silver_upsert_strategy`'s default
+      from `merge` to `auto_cdc` (`merge` is now opt-in) — see README "When
+      to still reach for a hand-rolled merge vs. the managed CDC flow".
+
+      Then ran it for real (`databricks bundle run -t dev medallion`, no
+      `--validate-only`) end to end against the real workspace, twice:
+      landed `seed/landing_batch_1.json`, ran the pipeline, and confirmed via
+      SQL warehouse query that `workspace.gold.user_minutes_viewed` matched
+      expectations exactly (`iflix_764504178919`: 28.0,
+      `iflix_489626272003`: 7.0). Landed `seed/landing_batch_2.json` and
+      reran — `workspace.silver.player` went from 2 rows to 3 (only the new
+      event, not a reprocess), and `iflix_764504178919`'s total updated to
+      33.0 (28 + 5), the same incremental-checkpoint behavior
+      `test_dupes_do_not_propagate` proves locally, now confirmed against
+      real Auto Loader + a real UC Volume + a real deployed Lakeflow
+      pipeline, not just a local `SparkSession`.
 - [x] Add a CI step (or documented manual command) for
       `databricks bundle validate --strict -t dev`.
       Documented as a manual command (README "Deploying via Databricks Asset
@@ -159,6 +173,19 @@ practice.
       manual/credentialed trigger instead of every PR.
 - [x] README section: local test → bundle validate → bundle deploy →
       bundle run, as the full contributor loop.
+- [x] Renamed `deltalake/` → `classic/` repo-wide (package, every import,
+      `pyproject.toml`'s package-discovery `include`, all cross-references in
+      `lakeflow/*.py`, README, this file). "deltalake" never actually
+      distinguished the two tracks — `lakeflow/` also writes Delta tables —
+      whereas "classic" matches what README/comments already called it
+      everywhere. Added README "What this implies for upgrading a brownfield
+      pipeline to Lakeflow": `lakeflow/*.py` importing `Transformations`/
+      `MetastoreOps` unmodified from `classic/` isn't just a convenience
+      here, it's the realistic shape of a real migration — the
+      transformation layer carries over nearly as-is, and the work
+      concentrates in the orchestration/glue layer around it, which is
+      exactly the boundary `classic/`'s own `Transformations`/`*Context`
+      split was already drawing pre-Lakeflow.
 
 ## Phase 5 — Real-compute integration tests (optional, higher cost)
 
@@ -173,7 +200,7 @@ practice.
 
 ## Phase 6 — Make the repo self-documenting for AI-assisted contributions
 
-- [ ] Add a project `CLAUDE.md` capturing: layer structure (`deltalake/<layer>`
+- [ ] Add a project `CLAUDE.md` capturing: layer structure (`classic/<layer>`
       + mirrored `tests/<layer>`), the "add a new layer" checklist, the
       module-scoped-fixture rule, and pointers to the relevant skills already
       available in this workspace (`databricks-pipelines`,

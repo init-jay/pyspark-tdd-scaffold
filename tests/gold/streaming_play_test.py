@@ -1,4 +1,4 @@
-from deltalake.gold.streaming_play import GoldStreamingContext, MetastoreOps, StreamingAggregation
+from classic.gold.streaming_play import GoldStreamingContext, MetastoreOps, StreamingAggregation
 import pytest
 import pyspark.sql.functions as F
 from chispa.dataframe_comparer import assert_df_equality

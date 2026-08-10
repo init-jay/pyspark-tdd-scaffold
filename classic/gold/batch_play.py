@@ -6,14 +6,14 @@ import pyspark.sql.functions as F
 # "Two ways to implement gold: batch vs. streaming":
 #   - this file: a full recompute over silver's whole history, all-time
 #     totals per user, run on demand.
-#   - deltalake/gold/streaming_play.py: an incrementally-updated, watermarked
+#   - classic/gold/streaming_play.py: an incrementally-updated, watermarked
 #     tumbling-window aggregation (totals per user per hour), kept
 #     continuously up to date via `trigger(availableNow=True)`.
 
 @dataclass
 class GoldContext:
 
-    # See BronzeContext (deltalake/bronze/play.py) for why "spark_catalog" is
+    # See BronzeContext (classic/bronze/play.py) for why "spark_catalog" is
     # the local default for the catalog fields.
     source_catalog: str = "spark_catalog"
     source_schema: str = "silver"

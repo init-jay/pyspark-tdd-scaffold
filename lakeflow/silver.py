@@ -1,6 +1,6 @@
 from pyspark import pipelines as dp
 from delta import DeltaTable
-from deltalake.silver.play import Transformations
+from classic.silver.play import Transformations
 
 # Which upsert implementation runs the silver merge, set via a pipeline
 # parameter (the deployment bundle's `configuration`, not a value you'd edit
@@ -39,7 +39,7 @@ if UPSERT_STRATEGY == "merge":
     # NOT created/owned by this pipeline — a ForEachBatch Sink MERGEs into an
     # existing table outside the pipeline's managed dataset lifecycle, so it
     # must already exist (e.g. via MetastoreOps.create_delta_table, reused
-    # from deltalake/silver/play.py, or created on batch_id == 0 below).
+    # from classic/silver/play.py, or created on batch_id == 0 below).
     # Relevant doc: https://docs.databricks.com/aws/en/ldp/for-each-batch —
     # and see the UPSERT_STRATEGY comment above for why this isn't the
     # default: it failed against a real Free Edition workspace.

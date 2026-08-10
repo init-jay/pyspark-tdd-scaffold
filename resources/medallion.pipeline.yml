@@ -23,13 +23,13 @@ resources:
 
       # Repo root, not ../lakeflow: root_path is what lands on the pipeline's
       # sys.path, and lakeflow/silver.py + gold.py do
-      # `from deltalake.<layer>.<module> import Transformations` — deltalake/
+      # `from classic.<layer>.<module> import Transformations` — classic/
       # is a sibling of lakeflow/, so it only becomes importable if the repo
       # root itself is on sys.path (confirmed against a real workspace:
       # `root_path: ../lakeflow` produced `ModuleNotFoundError: No module
-      # named 'deltalake'` on `databricks bundle run --validate-only`).
+      # named 'classic'` on `databricks bundle run --validate-only`).
       # `libraries.glob` above still scopes *pipeline dataset* discovery to
-      # lakeflow/ only — deltalake/ has no `@dp.*` decorators to find.
+      # lakeflow/ only — classic/ has no `@dp.*` decorators to find.
       root_path: ..
 
       serverless: true

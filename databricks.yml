@@ -19,7 +19,7 @@ variables:
     description: >-
       Path the landing layer's data lives at, which bronze's Auto Loader
       reads from (mirrors BronzeContext.source_s3_bucket,
-      deltalake/bronze/play.py, which uses a plain s3:// URI locally — this
+      classic/bronze/play.py, which uses a plain s3:// URI locally — this
       bundle instead lands data in the UC Volume declared in
       resources/landing.volume.yml, see README "Seeding the landing
       volume with sample data"). Named for the landing layer itself, not
@@ -30,7 +30,7 @@ variables:
   silver_upsert_strategy:
     description: >-
       "auto_cdc" (default, dp.create_auto_cdc_flow) or "merge" (the
-      hand-rolled DeltaTable.merge also used by the classic deltalake/
+      hand-rolled DeltaTable.merge also used by the classic/
       track, run via a ForEachBatch Sink). "merge" is opt-in, not default,
       because its sink failed outright against a real Databricks Free
       Edition workspace ([SINKS_NOT_SUPPORTED_IN_SEG]) — auto_cdc validated

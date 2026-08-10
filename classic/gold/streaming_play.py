@@ -5,7 +5,7 @@ from delta import DeltaTable
 @dataclass
 class GoldStreamingContext:
     """
-    unlike GoldContext (deltalake/gold/batch_play.py), which recomputes the
+    unlike GoldContext (classic/gold/batch_play.py), which recomputes the
     whole aggregate from a batch read of silver every run, this pipeline
     keeps a windowed aggregate continuously up to date via a watermarked
     streaming read: each `trigger(availableNow=True)` run only has to
@@ -17,7 +17,7 @@ class GoldStreamingContext:
     across test runs.
     """
 
-    # See BronzeContext (deltalake/bronze/play.py) for why "spark_catalog" is
+    # See BronzeContext (classic/bronze/play.py) for why "spark_catalog" is
     # the local default for the catalog fields.
     source_catalog: str = "spark_catalog"
     source_schema: str = "silver"
@@ -88,7 +88,7 @@ class StreamingAggregation:
         source row is correct here, not a partial-value bug.
 
         Kept separate from upsert_window's table lookup, same as
-        Transformations.merge_into_target (deltalake/silver/play.py): this
+        Transformations.merge_into_target (classic/silver/play.py): this
         is the seam where you'd grow more complex merge logic — e.g. only
         overwriting a window's total if the new value is larger, or
         rejecting corrections outside some tolerance — without touching how

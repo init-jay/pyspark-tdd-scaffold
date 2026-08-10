@@ -1,5 +1,5 @@
 import pyspark.sql.types as T
-from deltalake.silver.play import SilverContext, Transformations, MetastoreOps
+from classic.silver.play import SilverContext, Transformations, MetastoreOps
 import pytest
 from chispa.dataframe_comparer import assert_df_equality
 import shutil

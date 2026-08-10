@@ -1,7 +1,7 @@
 from pyspark import pipelines as dp
 
 # Mirrors BronzeContext.source_s3_bucket / destination_catalog
-# (deltalake/bronze/play.py). A Lakeflow pipeline has no dataclass context to
+# (classic/bronze/play.py). A Lakeflow pipeline has no dataclass context to
 # inject config through — per-environment overrides come from pipeline
 # parameters set in the deployment bundle's `configuration` block
 # (resources/medallion.pipeline.yml), read here via
@@ -18,7 +18,7 @@ LANDING_PATH = spark.conf.get("landing_path", "/Volumes/spark_catalog/landing/ra
 @dp.expect_or_drop("valid_event_id", "event_id IS NOT NULL")
 def player():
     """
-    same Auto Loader shape as AutoLoad.ReadSource (deltalake/bronze/play.py),
+    same Auto Loader shape as AutoLoad.ReadSource (classic/bronze/play.py),
     minus `cloudFiles.schemaLocation` — the pipeline manages the schema
     location and checkpoint itself, so setting it here would be redundant.
     """

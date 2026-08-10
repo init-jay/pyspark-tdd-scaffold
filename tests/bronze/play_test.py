@@ -1,5 +1,5 @@
 import pyspark.sql.types as T
-from deltalake.bronze.play import BronzeContext, AutoLoad
+from classic.bronze.play import BronzeContext, AutoLoad
 import pytest
 import json
 from chispa.dataframe_comparer import assert_df_equality

@@ -31,13 +31,13 @@ container is up.
 
 each sub directory contains an `__init__.py`, which configures them as packages to facilitate importing and [test scope isolation](https://docs.pytest.org/en/7.1.x/how-to/fixtures.html)
 
-`deltalake` contains the classic `foreachBatch`/`trigger(availableNow)` processing code
+`classic` contains the pre-Lakeflow `foreachBatch`/`trigger(availableNow)` processing code
 `lakeflow` contains the same pipeline expressed as Lakeflow Declarative Pipelines — see "Two ways to run this pipeline" below
 `tests` contains the tests
 
 ```
 .
-├── deltalake
+├── classic
 │   ├── bronze
 │   │   └── *.py
 │   ├── silver
@@ -69,7 +69,7 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 
 ```
 
-`deltalake/gold/` has two implementations of the same aggregation — see
+`classic/gold/` has two implementations of the same aggregation — see
 "Two ways to implement gold: batch vs. streaming" below.
 
 `databricks.yml` / `resources/medallion.pipeline.yml` deploy
@@ -119,7 +119,7 @@ this, not just a single end-to-end run.
 
 ### Known gap: the AutoLoader read path is untested
 
-`AutoLoad.ReadSource` in `deltalake/bronze/play.py` (the `cloudFiles`
+`AutoLoad.ReadSource` in `classic/bronze/play.py` (the `cloudFiles`
 Autoloader read) is never exercised by any test in this repo, unit or
 integration. `cloudFiles` only runs on Databricks Runtime, so every bronze
 test builds its own `spark.readStream.schema(...).format("json")` source
@@ -137,10 +137,12 @@ one-off manual run, not the automated coverage Phase 5 is for.
 
 ## Two ways to run this pipeline
 
-- **Classic** (`deltalake/`) — hand-rolled `foreachBatch` + `trigger(availableNow=True)`,
+- **Classic** (`classic/`) — hand-rolled `foreachBatch` + `trigger(availableNow=True)`,
   explicit checkpoint/schema-location plumbing via the `*Context` dataclasses,
   a hand-rolled `DeltaTable.merge` for the silver upsert. Full control. This
-  is what's implemented and tested end-to-end today.
+  is what's implemented and tested end-to-end today, and it's *the*
+  pre-Lakeflow way of building this kind of pipeline — the pattern most
+  existing (brownfield) Databricks pipelines are still written in.
 - **Lakeflow Declarative Pipelines** (`lakeflow/`, formerly DLT) — the same
   bronze → silver → gold flow expressed as `@dp.table` / `@dp.materialized_view`
   datasets. Managed orchestration, automatic checkpoint/schema-location
@@ -158,6 +160,28 @@ execution context; OSS PySpark only gained it in 4.1+), so those files aren't
 importable locally at all. They're validated by `databricks bundle validate`
 and by deploying and running an actual pipeline update, not by `pytest` — see
 "Deploying via Databricks Asset Bundle" below.
+
+### What this implies for upgrading a brownfield pipeline to Lakeflow
+
+`lakeflow/bronze.py`, `silver.py`, and `gold.py` don't reimplement any
+transformation logic — they `import` it straight from `classic/`
+(`Transformations.prefix_user_id`, `Transformations.merge_into_target`,
+`Transformations.aggregate_minutes_viewed_by_user`, `MetastoreOps`, all
+unmodified) and only replace the orchestration around it: `writeStream.foreachBatch`
+becomes `@dp.table`/`@dp.foreach_batch_sink`, a hand-rolled `DeltaTable.merge`
+becomes an optional `dp.create_auto_cdc_flow`, explicit checkpoint/schema-location
+plumbing goes away entirely. That split is deliberate, and it's also the
+realistic shape of migrating an existing brownfield pipeline written the
+"classic" way: the transformation layer — the actual business logic, and
+usually the part with the most test coverage and the most institutional
+knowledge baked into it — carries over essentially as-is, because none of it
+was ever coupled to `foreachBatch`/checkpoints/triggers in the first place.
+The migration work concentrates almost entirely in the orchestration/glue
+layer, which is exactly the boundary `classic/`'s own `Transformations`/
+`*Context` split was already drawing before Lakeflow entered the picture. A
+pipeline that *hasn't* kept transforms and orchestration cleanly separated is
+where a Lakeflow migration gets expensive — untangling that split first is
+effectively what this repo already did by construction.
 
 ### When to still reach for a hand-rolled merge vs. the managed CDC flow
 
@@ -265,7 +289,7 @@ files actually get in there.
 The full contributor loop:
 
 ```
-uv run pytest tests/ integration/        # local tests — the classic deltalake/ track
+uv run pytest tests/ integration/        # local tests — the classic/ track
 databricks bundle validate --strict -t dev     # config/schema check, no workspace calls beyond auth
 databricks bundle deploy -t dev
 databricks bundle run -t dev medallion --validate-only   # dry run: compiles the pipeline graph, writes nothing
@@ -278,7 +302,7 @@ locally (see "Two ways to run this pipeline" above). `bundle run
 --validate-only` is the actual dry run: it deploys and executes the pipeline
 graph for real (imports, `@dp.table`/`create_auto_cdc_flow`/sink definitions
 all run) without processing or writing any data. It's how the two bugs above
-(`ModuleNotFoundError: No module named 'deltalake'` from a wrong `root_path`,
+(`ModuleNotFoundError: No module named 'classic'` from a wrong `root_path`,
 and the SEG/`ForEachBatch Sink` incompatibility) actually got caught — neither
 was visible to `bundle validate` or to local `pytest`.
 
@@ -326,7 +350,7 @@ databricks bundle run -t dev medallion
 
 ## Two ways to implement gold: batch vs. streaming
 
-Independently of the classic-vs-Lakeflow split above, `deltalake/gold/` has
+Independently of the classic-vs-Lakeflow split above, `classic/gold/` has
 two implementations of "minutes viewed per user," picked based on the shape
 of the answer you actually need:
 
@@ -389,7 +413,7 @@ of the data (each test inserts one or two rows) or the watermark delay
 time, so a 2-hour vs. a 2-minute watermark costs the same either way).
 
 The real cost: `StreamingAggregation.windowed_minutes_viewed`
-(`deltalake/gold/streaming_play.py`) is a *stateful* aggregation
+(`classic/gold/streaming_play.py`) is a *stateful* aggregation
 (`groupBy(F.window(...), ...)` with a watermark), unlike every other query in
 this repo, which is a plain append-write or merge with no shuffle or state at
 all. A stateful aggregation needs Spark to plan a shuffle and stand up a state
