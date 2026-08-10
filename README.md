@@ -135,3 +135,29 @@ uv run pytest tests/
 ```
 
 When these tests run, they will create a bunch of files under `./spark-warehouse` directory, the files are cleaned up after tests completion but you can modify the tests so that the artifacts remain if you are curious about the workings of the delta log and relevant parquet files.
+
+### Keeping local gold streaming-aggregation tests fast
+
+`tests/gold/streaming_play_test.py`'s end-to-end tests out of the box took 45-65s
+each, versus 1-8s for every other test in the suite. It wasn't about the size
+of the data (each test inserts one or two rows) or the watermark delay
+(watermarks compare against *event-time* values in the data, not wall-clock
+time, so a 2-hour vs. a 2-minute watermark costs the same either way).
+
+The real cost: `StreamingAggregation.windowed_minutes_viewed`
+(`deltalake/gold/streaming_play.py`) is a *stateful* aggregation
+(`groupBy(F.window(...), ...)` with a watermark), unlike every other query in
+this repo, which is a plain append-write or merge with no shuffle or state at
+all. A stateful aggregation needs Spark to plan a shuffle and stand up a state
+store provider — one per shuffle partition — on every
+`.start()`/`.awaitTermination()` call. `spark.sql.shuffle.partitions`
+defaults to 200, so each of those five `.start()` calls was bootstrapping 200
+state store instances for a couple of rows of data.
+
+The speed up, applied in `tests/conftest.py` and `integration/conftest.py`:
+lower `spark.sql.shuffle.partitions` to `2` on the test `spark` session. That
+took the same four tests down to 4-9s each — in line with the rest of the
+suite. Run `uv run pytest tests/ integration/ --durations=10` any time you
+want to check the current breakdown. This setting only applies to the local
+test `SparkSession`; it has no effect on the pipeline code itself, which
+never sets it.
