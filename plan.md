@@ -52,7 +52,7 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
       demonstrates the legacy Hive metastore pattern is teaching a shape
       production code won't have. Locally this just means renaming the
       dataclass fields and `CREATE SCHEMA` instead of `CREATE DATABASE` —
-      full enforcement isn't testable outside a real workspace (see Phase 4).
+      full enforcement isn't testable outside a real workspace (see Phase 5).
 - [x] Adopt `chispa.assert_df_equality` in `tests/` and `integration/` —
       `chispa` is already a declared dev dependency but every current test
       does manual `.count()` / `.toPandas()` checks instead. Structural
@@ -64,7 +64,35 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
       minutes-viewed per user) with matching unit + integration tests closes
       the loop.
 
-## Phase 2 — Add a Lakeflow Declarative Pipelines track
+## Phase 2 — Actually test streaming, not just batch-shaped transforms
+
+Audited 2026-08-10: every current unit/integration test calls
+`trigger(availableNow=True)` exactly once per test and asserts on the resulting
+table — that's indistinguishable from testing a batch write. Nothing currently
+proves the pipeline behaves correctly across multiple micro-batches, which is the
+actual point of Structured Streaming. This is a correctness gap in what the
+scaffold already claims to teach, not new surface area, so it's sequenced
+immediately after Phase 1 rather than alongside the additive tracks below.
+
+- [ ] Add an explicit "second batch" test to `tests/bronze/play_test.py` and
+      `tests/silver/play_test.py`: write additional source data after the first
+      `trigger(availableNow=True)` run, rerun it, and assert only the new rows were
+      picked up via the existing checkpoint. This is the single highest-value gap —
+      right now nothing proves the checkpoint actually makes reads incremental.
+- [ ] Document (README + inline comments) why the `bronze_context`/`silver_context`
+      checkpoint paths are reused across module-scoped tests — it's what makes
+      `test_dupes_do_not_propagate` meaningful, but nothing currently explains it, so
+      it reads as an accident of fixture scoping rather than a deliberate mechanism.
+- [ ] Add a stateful/watermarked example (windowed aggregation and/or
+      `dropDuplicatesWithinWatermark`) as a new layer or an alternate gold pipeline.
+      Watermarked stateful processing is the hardest and most-asked-about part of
+      Structured Streaming, and the scaffold currently has zero coverage of it.
+- [ ] Resolve the untested `AutoLoad.ReadSource` gap: either swap in a locally
+      testable substitute for the `cloudFiles` source in a dedicated read-path test,
+      or explicitly document in the README that the Autoloader read path is untested
+      by design pending the Phase 5 real-compute integration tests.
+
+## Phase 3 — Add a Lakeflow Declarative Pipelines track
 
 New pipeline development on Databricks in 2026 defaults to Lakeflow
 Declarative Pipelines (formerly DLT), not hand-rolled `foreachBatch`. The
@@ -84,7 +112,7 @@ additive, not a rewrite.
       vs. Lakeflow (managed orchestration + built-in data-quality
       expectations) — and that unit tests are written identically either way.
 
-## Phase 3 — Deployment story via DABs
+## Phase 4 — Deployment story via DABs
 
 The scaffold currently stops at "tests pass locally" — it never shows how the
 pipeline actually ships to a workspace, which is the other half of TDD in
@@ -98,7 +126,7 @@ practice.
 - [ ] README section: local test → bundle validate → bundle deploy →
       bundle run, as the full contributor loop.
 
-## Phase 4 — Real-compute integration tests (optional, higher cost)
+## Phase 5 — Real-compute integration tests (optional, higher cost)
 
 - [ ] Add an alternate integration-test mode using Databricks Connect against
       real serverless compute + a throwaway UC schema (created/torn down per
@@ -109,7 +137,7 @@ practice.
 - [ ] Gate this behind a separate CI job (manual trigger or nightly) since it
       needs live credentials and costs money — don't run it on every PR.
 
-## Phase 5 — Make the repo self-documenting for AI-assisted contributions
+## Phase 6 — Make the repo self-documenting for AI-assisted contributions
 
 - [ ] Add a project `CLAUDE.md` capturing: layer structure (`deltalake/<layer>`
       + mirrored `tests/<layer>`), the "add a new layer" checklist, the
@@ -118,7 +146,7 @@ practice.
       `databricks-spark-structured-streaming`, `databricks-dabs`,
       `databricks-unity-catalog`) so an AI agent extending this repo lands on
       the same conventions a human contributor would.
-- [ ] Once Phase 2/3 land, cross-link them from `CLAUDE.md` so an agent asked
+- [ ] Once Phase 3/4 land, cross-link them from `CLAUDE.md` so an agent asked
       to "add a new bronze source" or "deploy this" doesn't have to
       rediscover the pattern from scratch.
 
@@ -129,8 +157,10 @@ practice.
 1. Phase 0 (hygiene) + Phase 1 (fix deprecated trigger, finish gold, use
    chispa) — these are corrections to what's already here, no new surface
    area, highest value per effort.
-2. Phase 5 (CLAUDE.md) — cheap, and makes every subsequent phase easier to
+2. Phase 2 (actually test streaming) — closes a correctness gap in what the
+   scaffold already claims to teach before any new tracks are layered on top.
+3. Phase 6 (CLAUDE.md) — cheap, and makes every subsequent phase easier to
    execute correctly via AI assistance.
-3. Phase 2 (Lakeflow track) — the biggest conceptual gap vs. 2026 convention.
-4. Phase 3 (DABs deployment) — closes the "how do I actually ship this" gap.
-5. Phase 4 (real-compute integration tests) — optional, do last, costs money.
+4. Phase 3 (Lakeflow track) — the biggest conceptual gap vs. 2026 convention.
+5. Phase 4 (DABs deployment) — closes the "how do I actually ship this" gap.
+6. Phase 5 (real-compute integration tests) — optional, do last, costs money.
