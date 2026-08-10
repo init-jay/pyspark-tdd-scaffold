@@ -107,14 +107,14 @@ scaffold's core idea — extract pure, unit-testable transform functions and
 keep framework glue as thin wrappers — survives that move intact, so this is
 additive, not a rewrite.
 
-- [ ] Add a parallel `lakeflow/` directory that wraps the *same*
+- [x] Add a parallel `lakeflow/` directory that wraps the *same*
       `Transformations.prefix_user_id`-style pure functions already covered
       by unit tests in thin `@dp.table` / `@dp.expect_or_drop` decorators.
-- [ ] Show the silver upsert (`delta_upsert`) done the Lakeflow-native way via
+- [x] Show the silver upsert (`delta_upsert`) done the Lakeflow-native way via
       `create_auto_cdc_flow` (APPLY CHANGES) instead of a hand-rolled
       `DeltaTable.merge`, and note in the README when you'd still want manual
       merge control vs. the managed CDC flow.
-- [ ] Document in README: "two ways to run this pipeline" — classic
+- [x] Document in README: "two ways to run this pipeline" — classic
       `foreachBatch`/`trigger(availableNow)` (full control, what's here today)
       vs. Lakeflow (managed orchestration + built-in data-quality
       expectations) — and that unit tests are written identically either way.

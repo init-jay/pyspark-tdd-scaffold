@@ -31,7 +31,8 @@ container is up.
 
 each sub directory contains an `__init__.py`, which configures them as packages to facilitate importing and [test scope isolation](https://docs.pytest.org/en/7.1.x/how-to/fixtures.html)
 
-`deltalake` contains the processing code
+`deltalake` contains the classic `foreachBatch`/`trigger(availableNow)` processing code
+`lakeflow` contains the same pipeline expressed as Lakeflow Declarative Pipelines — see "Two ways to run this pipeline" below
 `tests` contains the tests
 
 ```
@@ -43,6 +44,10 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 │   │   └── *.py
 │   └── gold
 │   │   └── *.py
+├── lakeflow
+│   ├── bronze.py
+│   ├── silver.py
+│   └── gold.py
 ├── tests
 │   ├── bronze
 │   │   └── *_test.py    
@@ -108,6 +113,65 @@ locally: schema inference, `cloudFiles.schemaEvolutionMode`, and
 source. Closing it needs real compute (Databricks Connect against a
 workspace), which is tracked as its own phase in `plan.md` (Phase 5) rather
 than faked locally.
+
+## Two ways to run this pipeline
+
+- **Classic** (`deltalake/`) — hand-rolled `foreachBatch` + `trigger(availableNow=True)`,
+  explicit checkpoint/schema-location plumbing via the `*Context` dataclasses,
+  a hand-rolled `DeltaTable.merge` for the silver upsert. Full control. This
+  is what's implemented and tested end-to-end today.
+- **Lakeflow Declarative Pipelines** (`lakeflow/`, formerly DLT) — the same
+  bronze → silver → gold flow expressed as `@dp.table` / `@dp.materialized_view`
+  datasets. Managed orchestration, automatic checkpoint/schema-location
+  handling, and built-in data-quality expectations (`@dp.expect_or_drop`)
+  instead of reimplementing them. The silver upsert itself is further
+  config-selectable within this track — see below.
+
+Both wrap the *same* pure transform functions —
+`Transformations.prefix_user_id`, `Transformations.aggregate_minutes_viewed_by_user`,
+etc. — so the unit tests in `tests/` cover the actual logic identically
+regardless of which track runs it in production. Nothing under `lakeflow/`
+has its own test suite: `pyspark.pipelines` isn't part of the `pyspark==4.0.0`
+pinned for this project (it ships with the Databricks Runtime pipeline
+execution context; OSS PySpark only gained it in 4.1+), so those files aren't
+importable locally at all. They're validated by deploying and running an
+actual pipeline update, not by `pytest` — deployment wiring
+(`databricks.yml` / a pipeline resource) is tracked in `plan.md` Phase 4, not
+yet present here.
+
+### When to still reach for a hand-rolled merge vs. the managed CDC flow
+
+`Transformations.merge_into_target`'s `DeltaTable.merge` (classic) and
+`dp.create_auto_cdc_flow` (Lakeflow) both implement the same "upsert by
+`event_id`, latest `event_time` wins" logic here, but they're not
+interchangeable in general:
+
+- Default to `create_auto_cdc_flow` for new work — SCD Type 1/2 handling,
+  delete/truncate semantics, and out-of-order sequencing are all built in and
+  don't need reimplementing.
+- Reach for a hand-rolled `merge` when the upsert condition isn't a simple
+  key match — e.g. it also needs to join against other tables, apply
+  different logic per matched row via `whenMatchedUpdate(condition=..., set=...)`,
+  or chain multiple `whenMatched`/`whenNotMatched` clauses with different
+  conditions. `create_auto_cdc_flow` covers the common CDC shape, not
+  arbitrary merge logic.
+
+`lakeflow/silver.py` demonstrates both from the *same* source file, selected
+via the `silver.upsert_strategy` pipeline parameter (`spark.conf.get(...)`,
+set through the deployment bundle's `configuration`, not a value you'd edit
+in the file):
+
+- **`merge`** (default) — the same `DeltaTable.merge` as the classic track,
+  run through a `@dp.foreach_batch_sink` instead of a hand-rolled
+  `writeStream.foreachBatch`. Kept as the default here specifically to show
+  a Lakeflow pipeline isn't all-or-nothing on managed CDC, even though
+  `create_auto_cdc_flow` is the better default for new work per the guidance
+  above. Because a `ForEachBatch Sink` merges into a table the pipeline
+  doesn't own, the target must already exist — e.g. via
+  `MetastoreOps.create_delta_table`, reused unmodified from the classic
+  track.
+- **`auto_cdc`** — `dp.create_auto_cdc_flow`, with the pipeline creating and
+  owning `spark_catalog.silver.player` as a managed streaming table.
 
 ## Package management
 

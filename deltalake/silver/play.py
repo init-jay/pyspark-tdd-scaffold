@@ -51,16 +51,26 @@ class Transformations:
                 )  
 
     @staticmethod
-    def delta_upsert(_spark, _mdf, _batch_id, ctx: SilverContext):
+    def merge_into_target(targetTable: DeltaTable, _mdf):
         """
         https://docs.delta.io/latest/delta-update.html#upsert-into-a-table-using-merge
 
-        merging here ensures that we do not get duplicated events
+        merging here ensures that we do not get duplicated events. Kept as
+        its own function, separate from delta_upsert's table-lookup/prefix
+        plumbing, for two reasons:
+
+        1. it's the seam where you'd grow this into real merge logic —
+           additional `whenMatched`/`whenNotMatched` clauses, a conditional
+           `whenMatchedUpdate(condition=..., set=...)`, or a join against
+           another table — without touching how the target table is found
+           or how the source batch is prepared. See README "When to still
+           reach for a hand-rolled merge vs. the managed CDC flow" for what
+           `create_auto_cdc_flow` can't express, which is exactly the kind
+           of logic that belongs here instead.
+        2. it lets lakeflow/silver.py's "merge" upsert strategy reuse this
+           exact MERGE against a DeltaTable looked up by name instead of by
+           path.
         """
-        targetTable = DeltaTable.forPath(_spark, ctx.destination_s3_bucket)
-
-        _mdf = _mdf.transform(Transformations.prefix_user_id)
-
         (targetTable.alias('target')
                         .merge(
                              source = _mdf.alias('source')
@@ -69,6 +79,14 @@ class Transformations:
                         .whenMatchedUpdateAll()
                         .whenNotMatchedInsertAll()
                         .execute())
+
+    @staticmethod
+    def delta_upsert(_spark, _mdf, _batch_id, ctx: SilverContext):
+        targetTable = DeltaTable.forPath(_spark, ctx.destination_s3_bucket)
+
+        _mdf = _mdf.transform(Transformations.prefix_user_id)
+
+        Transformations.merge_into_target(targetTable, _mdf)
     
     @staticmethod
     def ReadSource(_spark, ctx: SilverContext):
