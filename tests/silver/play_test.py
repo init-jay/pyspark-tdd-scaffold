@@ -15,12 +15,12 @@ def silver_context(tmp_path_factory):
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_silver_source(spark, silver_context: SilverContext):
-    spark.sql(f'CREATE DATABASE IF NOT EXISTS {silver_context.source_database}')
-    spark.sql(f'CREATE DATABASE IF NOT EXISTS {silver_context.destination_database}')
-    
+    spark.sql(f'CREATE SCHEMA IF NOT EXISTS {silver_context.source_catalog}.{silver_context.source_schema}')
+    spark.sql(f'CREATE SCHEMA IF NOT EXISTS {silver_context.destination_catalog}.{silver_context.destination_schema}')
+
     # create source table and seed it with data
 
-    spark.sql(f"""CREATE TABLE IF NOT EXISTS {silver_context.source_database}.{silver_context.source_table}
+    spark.sql(f"""CREATE TABLE IF NOT EXISTS {silver_context.source_catalog}.{silver_context.source_schema}.{silver_context.source_table}
                     (
                      user_id STRING
                     ,platform STRING
@@ -31,7 +31,7 @@ def setup_silver_source(spark, silver_context: SilverContext):
                     USING DELTA
                """)
 
-    spark.sql(f"""INSERT INTO {silver_context.source_database}.{silver_context.source_table} 
+    spark.sql(f"""INSERT INTO {silver_context.source_catalog}.{silver_context.source_schema}.{silver_context.source_table}
                     VALUES
                     ("764504178919"
                         ,"android"
@@ -53,37 +53,43 @@ def setup_silver_source(spark, silver_context: SilverContext):
 
     yield
 
-    spark.sql(f'DROP TABLE IF EXISTS {silver_context.destination_database}.{silver_context.destination_table}')
-    spark.sql(f'DROP TABLE IF EXISTS {silver_context.source_database}.{silver_context.source_table}')
-    spark.sql(f'DROP DATABASE IF EXISTS {silver_context.destination_database}')
-    spark.sql(f'DROP DATABASE IF EXISTS {silver_context.source_database}')
-    
+    spark.sql(f'DROP TABLE IF EXISTS {silver_context.destination_catalog}.{silver_context.destination_schema}.{silver_context.destination_table}')
+    spark.sql(f'DROP TABLE IF EXISTS {silver_context.source_catalog}.{silver_context.source_schema}.{silver_context.source_table}')
+    spark.sql(f'DROP SCHEMA IF EXISTS {silver_context.destination_catalog}.{silver_context.destination_schema}')
+    spark.sql(f'DROP SCHEMA IF EXISTS {silver_context.source_catalog}.{silver_context.source_schema}')
+
     shutil.rmtree(silver_context.destination_s3_bucket)
 
 
 def test_source_data_init(spark, silver_context: SilverContext):
-    src_tbl = spark.sql(f'select * from {silver_context.source_database}.{silver_context.source_table}')
-    tar_tbl = spark.sql(f'select * from {silver_context.destination_database}.{silver_context.destination_table}')
+    src_tbl = spark.sql(f'select * from {silver_context.source_catalog}.{silver_context.source_schema}.{silver_context.source_table}')
+    tar_tbl = spark.sql(f'select * from {silver_context.destination_catalog}.{silver_context.destination_schema}.{silver_context.destination_table}')
     assert src_tbl.count() == 2
     assert tar_tbl.count() == 0
 
 def test_silver_stream(spark, silver_context: SilverContext):
-    
+
     Transformations.PropagateData(spark, silver_context)
-    tar_tbl =  spark.sql(f'select * from {silver_context.destination_database}.{silver_context.destination_table}')
-    
-    assert tar_tbl.count() == 2
+    tar_tbl = spark.sql(f'select * from {silver_context.destination_catalog}.{silver_context.destination_schema}.{silver_context.destination_table}')
+
+    expected = spark.createDataFrame(
+        [("iflix_764504178919", "android", 13758, 28, 1680, "f7d93131-c03f-43a7-8420-9da2991e8d39")
+        ,("iflix_489626272003", "ios", 6226, 7, 420, "4f026c60-3716-417d-bee7-943a716648bb")]
+        ,tar_tbl.schema
+    )
+
+    assert_df_equality(tar_tbl, expected, ignore_row_order=True, ignore_nullable=True)
 
 
 def test_user_prefix(spark, silver_context: SilverContext):
-    result = spark.sql(f'select * from {silver_context.destination_database}.{silver_context.destination_table}')
+    result = spark.sql(f'select * from {silver_context.destination_catalog}.{silver_context.destination_schema}.{silver_context.destination_table}')
     result.select("user_id").show() ## this will display if test fails
 
     assert result.filter("user_id like 'iflix%'").count() == 2
 
 def test_dupes_do_not_propagate(spark, silver_context: SilverContext):
     
-    spark.sql(f"""INSERT INTO {silver_context.source_database}.{silver_context.source_table} 
+    spark.sql(f"""INSERT INTO {silver_context.source_catalog}.{silver_context.source_schema}.{silver_context.source_table} 
                 VALUES
                 ("764504178919"
                     ,"android"
@@ -100,8 +106,8 @@ def test_dupes_do_not_propagate(spark, silver_context: SilverContext):
             """)
     Transformations.PropagateData(spark, silver_context)
 
-    src = spark.sql(f'select * from {silver_context.source_database}.{silver_context.source_table}')
-    tar = spark.sql(f'select * from {silver_context.destination_database}.{silver_context.destination_table}')
+    src = spark.sql(f'select * from {silver_context.source_catalog}.{silver_context.source_schema}.{silver_context.source_table}')
+    tar = spark.sql(f'select * from {silver_context.destination_catalog}.{silver_context.destination_schema}.{silver_context.destination_table}')
 
     assert src.count() == 4
     assert tar.count() == 2
@@ -115,6 +121,6 @@ def test_seconds_conversion(spark, silver_context: SilverContext):
                           """)
     Transformations.PropagateData(spark, silver_context)
 
-    actual = spark.sql(f'select seconds_viewed from {silver_context.destination_database}.{silver_context.destination_table}')
+    actual = spark.sql(f'select seconds_viewed from {silver_context.destination_catalog}.{silver_context.destination_schema}.{silver_context.destination_table}')
 
     assert_df_equality(expected, actual, ignore_column_order=True, ignore_row_order=True, ignore_nullable=True)

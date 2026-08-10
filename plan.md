@@ -38,13 +38,13 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
 
 ## Phase 1 — Modernize the existing Structured Streaming example
 
-- [ ] Replace `trigger(once=True)` with `trigger(availableNow=True)` in both
+- [x] Replace `trigger(once=True)` with `trigger(availableNow=True)` in both
       `deltalake/bronze/play.py` (`AutoLoad.WriteData`) and
       `deltalake/silver/play.py` (`Transformations.PropagateData`). `Once`
       has been superseded by `availableNow` (multi-batch, checkpoint-resumable)
       since Spark 3.3 — this scaffold is the reference example, it should not
       teach the deprecated trigger.
-- [ ] Move from two-level Hive-style naming (`CREATE DATABASE`, `database.table`,
+- [x] Move from two-level Hive-style naming (`CREATE DATABASE`, `database.table`,
       manual `LOCATION`) to three-level Unity Catalog naming
       (`catalog.schema.table`) in `BronzeContext`/`SilverContext` and the
       `MetastoreOps`/setup fixtures. UC is the default governance model for
@@ -53,12 +53,12 @@ Each phase is independently mergeable. Priority order reflects impact vs. effort
       production code won't have. Locally this just means renaming the
       dataclass fields and `CREATE SCHEMA` instead of `CREATE DATABASE` —
       full enforcement isn't testable outside a real workspace (see Phase 4).
-- [ ] Adopt `chispa.assert_df_equality` in `tests/` and `integration/` —
+- [x] Adopt `chispa.assert_df_equality` in `tests/` and `integration/` —
       `chispa` is already a declared dev dependency but every current test
       does manual `.count()` / `.toPandas()` checks instead. Structural
       DataFrame equality (column order, types, values) is what chispa is for
       and catches more than a row count.
-- [ ] Implement `deltalake/gold/play.py` — it's currently an empty stub, so
+- [x] Implement `deltalake/gold/play.py` — it's currently an empty stub, so
       the medallion story the README promises (bronze → silver → gold) isn't
       actually demonstrated end-to-end. A small aggregation (e.g. daily
       minutes-viewed per user) with matching unit + integration tests closes

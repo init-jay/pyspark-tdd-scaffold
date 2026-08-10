@@ -5,10 +5,14 @@ from delta import DeltaTable
 @dataclass
 class SilverContext:
     
-    source_database: str = "iflix_bronze"
+    # See BronzeContext for why "spark_catalog" is the local default for the
+    # catalog fields.
+    source_catalog: str = "spark_catalog"
+    source_schema: str = "bronze"
     source_table: str = "player"
 
-    destination_database: str = "iflix_silver"
+    destination_catalog: str = "spark_catalog"
+    destination_schema: str = "silver"
     destination_table: str = "player"
     destination_s3_bucket : str = f"s3://very-secure-silver-bucket/player/data"
     checkpoint: str = f"s3://very-secure-silver-bucket/player/checkpoint"
@@ -23,7 +27,7 @@ class MetastoreOps:
     """
 
     def create_delta_table(_spark, ctx: SilverContext):
-        _spark.sql(f"""CREATE TABLE IF NOT EXISTS {ctx.destination_database}.{ctx.destination_table}
+        _spark.sql(f"""CREATE TABLE IF NOT EXISTS {ctx.destination_catalog}.{ctx.destination_schema}.{ctx.destination_table}
                             (
                              user_id STRING
                             ,platform STRING
@@ -69,7 +73,7 @@ class Transformations:
     def ReadSource(_spark, ctx: SilverContext):
         return (_spark.readStream
                 .format('delta')
-                .table(f'{ctx.source_database}.{ctx.source_table}')
+                .table(f'{ctx.source_catalog}.{ctx.source_schema}.{ctx.source_table}')
                 ) 
     
     @staticmethod          
@@ -81,7 +85,7 @@ class Transformations:
                                .foreachBatch(lambda mdf, batch_id: Transformations.delta_upsert(_spark, mdf, batch_id, ctx))
                 )
 
-        _query = _write.trigger(once=True).start()
+        _query = _write.trigger(availableNow=True).start()
         _query.awaitTermination()
         
 
