@@ -4,6 +4,7 @@ from deltalake.gold.play import GoldContext, Transformations as GoldTransformati
 import pytest
 import json
 from chispa.dataframe_comparer import assert_df_equality
+from datetime import datetime
 
 @pytest.fixture(scope="module")
 def seed_rows():
@@ -12,12 +13,14 @@ def seed_rows():
                 ,"asset_id": 13758
                 ,"minutes_viewed": "28"
                 ,"event_id": "f7d93131-c03f-43a7-8420-9da2991e8d39"
+                ,"event_time": "2026-01-01 08:15:00"
                 },
              {"user_id": "489626272003"
                 ,"platform": "ios"
                 ,"asset_id": 6226
                 ,"minutes_viewed": "7"
                 ,"event_id": "4f026c60-3716-417d-bee7-943a716648bb"
+                ,"event_time": "2026-01-01 08:45:00"
                 }]
 
 @pytest.fixture(scope="module")
@@ -97,8 +100,8 @@ def test_pipeline_run(spark, bronze_context: BronzeContext, infer_bronze_schema,
 
     silver_output = spark.sql(f'select * from {silver_context.destination_catalog}.{silver_context.destination_schema}.{silver_context.destination_table}')
     expected_silver = spark.createDataFrame(
-        [("iflix_764504178919", "android", 13758, 28, 1680, "f7d93131-c03f-43a7-8420-9da2991e8d39")
-        ,("iflix_489626272003", "ios", 6226, 7, 420, "4f026c60-3716-417d-bee7-943a716648bb")]
+        [("iflix_764504178919", "android", 13758, 28, 1680, "f7d93131-c03f-43a7-8420-9da2991e8d39", datetime(2026, 1, 1, 8, 15, 0))
+        ,("iflix_489626272003", "ios", 6226, 7, 420, "4f026c60-3716-417d-bee7-943a716648bb", datetime(2026, 1, 1, 8, 45, 0))]
         ,silver_output.schema
     )
     assert_df_equality(silver_output, expected_silver, ignore_row_order=True, ignore_nullable=True)

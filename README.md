@@ -69,8 +69,46 @@ each sub directory contains an `__init__.py`, which configures them as packages 
 
 - easy for reviewers to rule out any regression in functionality
 - pytest `fixture` scopes should be set to `module`
-  
-  
+
+### Testing incremental (multi-batch) streaming behaviour
+
+A streaming query that's only ever exercised with a single
+`trigger(availableNow=True)` run is, from the test's point of view,
+indistinguishable from a batch job — nothing in a single-batch test can catch
+a bug where the checkpoint isn't advancing correctly, or where a rerun
+reprocesses data it's already seen.
+
+Every `*_context` fixture in `tests/bronze/`, `tests/silver/`, and
+`tests/gold/` is `scope="module"`, and each context's `checkpoint` path is a
+single directory reused by every test function in that module. That's
+deliberate: it means the second (and third, ...) test in a module that calls
+`AutoLoad.WriteData` / `Transformations.PropagateData` is genuinely resuming
+the same streaming query where the previous test left off, not starting
+fresh. That's what lets tests like `test_stream_load_picks_up_new_batch_only`
+(bronze) and `test_dupes_do_not_propagate` /
+`test_new_events_propagate_on_next_batch` (silver) actually prove incremental
+behaviour: land more source data *after* an earlier test has already run the
+query once, rerun it, and assert only the new data shows up — nothing from
+the earlier batch gets reprocessed or duplicated.
+
+If you add a new streaming layer, give it at least one test shaped like
+this, not just a single end-to-end run.
+
+### Known gap: the AutoLoader read path is untested
+
+`AutoLoad.ReadSource` in `deltalake/bronze/play.py` (the `cloudFiles`
+Autoloader read) is never exercised by any test in this repo, unit or
+integration. `cloudFiles` only runs on Databricks Runtime, so every bronze
+test builds its own `spark.readStream.schema(...).format("json")` source
+instead and calls `AutoLoad.WriteData` directly — see the docstring on
+`ReadSource` and the `infer_schema` fixture in `tests/bronze/play_test.py`.
+This is a real, currently-unclosed gap, not an oversight to route around
+locally: schema inference, `cloudFiles.schemaEvolutionMode`, and
+`_rescued_data` handling all only mean something against a real Autoloader
+source. Closing it needs real compute (Databricks Connect against a
+workspace), which is tracked as its own phase in `plan.md` (Phase 5) rather
+than faked locally.
+
 ## Package management
 
 ```

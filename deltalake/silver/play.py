@@ -35,6 +35,7 @@ class MetastoreOps:
                             ,minutes_viewed INT
                             ,seconds_viewed INT
                             ,event_id STRING
+                            ,event_time TIMESTAMP
                             )
                             USING DELTA
                             LOCATIOn '{ctx.destination_s3_bucket}'

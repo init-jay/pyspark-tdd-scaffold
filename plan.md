@@ -74,23 +74,30 @@ actual point of Structured Streaming. This is a correctness gap in what the
 scaffold already claims to teach, not new surface area, so it's sequenced
 immediately after Phase 1 rather than alongside the additive tracks below.
 
-- [ ] Add an explicit "second batch" test to `tests/bronze/play_test.py` and
+- [x] Add an explicit "second batch" test to `tests/bronze/play_test.py` and
       `tests/silver/play_test.py`: write additional source data after the first
       `trigger(availableNow=True)` run, rerun it, and assert only the new rows were
       picked up via the existing checkpoint. This is the single highest-value gap —
       right now nothing proves the checkpoint actually makes reads incremental.
-- [ ] Document (README + inline comments) why the `bronze_context`/`silver_context`
+- [x] Document (README + inline comments) why the `bronze_context`/`silver_context`
       checkpoint paths are reused across module-scoped tests — it's what makes
       `test_dupes_do_not_propagate` meaningful, but nothing currently explains it, so
       it reads as an accident of fixture scoping rather than a deliberate mechanism.
-- [ ] Add a stateful/watermarked example (windowed aggregation and/or
+- [x] Add a stateful/watermarked example (windowed aggregation and/or
       `dropDuplicatesWithinWatermark`) as a new layer or an alternate gold pipeline.
       Watermarked stateful processing is the hardest and most-asked-about part of
       Structured Streaming, and the scaffold currently has zero coverage of it.
-- [ ] Resolve the untested `AutoLoad.ReadSource` gap: either swap in a locally
+      Added `deltalake/gold/streaming_play.py`: a watermarked, tumbling-window
+      `foreachBatch`-merge aggregation alongside the existing batch `RefreshGold`,
+      with `tests/gold/streaming_play_test.py` covering cross-batch accumulation
+      within a window and events being dropped once the watermark passes them.
+- [x] Resolve the untested `AutoLoad.ReadSource` gap: either swap in a locally
       testable substitute for the `cloudFiles` source in a dedicated read-path test,
       or explicitly document in the README that the Autoloader read path is untested
       by design pending the Phase 5 real-compute integration tests.
+      Documented in README ("Known gap: the AutoLoader read path is untested") —
+      a local substitute isn't feasible since `cloudFiles` only runs on Databricks
+      Runtime; closing it for real needs the Phase 5 real-compute tests.
 
 ## Phase 3 — Add a Lakeflow Declarative Pipelines track
 
